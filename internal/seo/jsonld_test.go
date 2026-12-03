@@ -3,23 +3,38 @@ package seo
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 func TestFormatDateTime(t *testing.T) {
+	// formatDateTime writes the server's local time; pin it so the result
+	// doesn't depend on the machine running the tests.
+	old := time.Local
+	defer func() { time.Local = old }()
+
 	tests := []struct {
 		name     string
+		local    *time.Location
 		datetime types.DateTime
 		want     string
 	}{
 		{
 			name:     "Valid time",
+			local:    time.UTC,
 			datetime: mustParseDateTime("2026-03-15T14:30:00Z"),
 			want:     "2026-03-15T14:30:00Z",
 		},
 		{
+			name:     "Local offset",
+			local:    time.FixedZone("behind", -7*3600),
+			datetime: mustParseDateTime("2026-03-15T14:30:00Z"),
+			want:     "2026-03-15T07:30:00-07:00",
+		},
+		{
 			name:     "Zero time",
+			local:    time.UTC,
 			datetime: types.DateTime{},
 			want:     "",
 		},
@@ -27,6 +42,7 @@ func TestFormatDateTime(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			time.Local = tt.local
 			if got := formatDateTime(tt.datetime); got != tt.want {
 				t.Errorf("formatDateTime() = %v, want %v", got, tt.want)
 			}
