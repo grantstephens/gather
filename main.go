@@ -809,9 +809,9 @@ func main() {
 				return re.BadRequestError("Invalid date in event ID", err)
 			}
 
-			originalStart := record.GetDateTime("start_datetime").Time()
+			originalStart := record.GetDateTime("start_datetime").Time().In(time.Local)
 			occStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(),
-				originalStart.Hour(), originalStart.Minute(), originalStart.Second(), 0, time.UTC)
+				originalStart.Hour(), originalStart.Minute(), originalStart.Second(), 0, time.Local)
 
 			rule := record.GetString("recurrence_rule")
 			exceptions := record.GetString("recurrence_exceptions")
