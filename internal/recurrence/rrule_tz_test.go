@@ -21,7 +21,7 @@ func withLocal(t *testing.T, name string) *time.Location {
 func TestExpandMonthlyByDayInLocalTimezone(t *testing.T) {
 	loc := withLocal(t, "America/Vancouver")
 
-	// 19:00 in Vancouver is 03:00 UTC the next day (PST), so a UTC-based
+	// 19:00 in Vancouver is 02:00 or 03:00 UTC the next day, so a UTC-based
 	// expansion would match "2nd Tuesday" against the wrong date.
 	start := time.Date(2026, 12, 8, 19, 0, 0, 0, loc).UTC()
 	got, err := Expand("FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", start, start.Add(-time.Hour), start.AddDate(0, 5, 7))

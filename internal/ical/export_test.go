@@ -31,12 +31,15 @@ func createTestEvent(t *testing.T, app *tests.TestApp, title, description string
 	if err != nil {
 		t.Fatalf("find users collection: %v", err)
 	}
-	user := core.NewRecord(userCol)
-	user.Set("email", "ical-test@example.com")
-	user.Set("password", "testpass123")
-	user.Set("passwordConfirm", "testpass123")
-	user.Set("role", "user")
-	_ = app.Save(user)
+	user, err := app.FindAuthRecordByEmail(userCol, "ical-test@example.com")
+	if err != nil {
+		user = core.NewRecord(userCol)
+		user.Set("email", "ical-test@example.com")
+		user.Set("password", "testpass123")
+		user.Set("passwordConfirm", "testpass123")
+		user.Set("role", "user")
+		_ = app.Save(user)
+	}
 
 	r := core.NewRecord(col)
 	r.Set("title", title)
