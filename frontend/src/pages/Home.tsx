@@ -16,9 +16,10 @@ const PAGE_SIZE = 20
 interface Props {
   path?: string
   weekStartsOn?: WeekStart
+  showPicks?: boolean
 }
 
-export function Home({ weekStartsOn }: Props) {
+export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks false until settings load, so an instance that hides picks never flashes the teaser.
   usePageTitle('')
   const [events, setEvents] = useState<Event[]>([])
   const [tags, setTags] = useState<Tag[]>([])
@@ -358,7 +359,7 @@ export function Home({ weekStartsOn }: Props) {
     <div class="home">
       <div class="home-main">
         {mobileFilterBar}
-        {currentPicks && (
+        {showPicks && currentPicks && (
           <div class="picks-teaser">
             <div class="picks-teaser-label">Editor's Picks</div>
             <h2 class="picks-teaser-title">
@@ -377,7 +378,7 @@ export function Home({ weekStartsOn }: Props) {
             <a href="/picks" class="picks-teaser-link">See all picks →</a>
           </div>
         )}
-        {nextPicks && (
+        {showPicks && nextPicks && (
           <p class="picks-next-teaser">
             <a href={`/picks/${nextPicks.slug}`}>Take a peek at next weekend →</a>
           </p>
