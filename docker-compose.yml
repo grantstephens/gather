@@ -24,7 +24,9 @@ services:
       - BASE_URL=${BASE_URL:-http://localhost:8090}
       # Optional: encryption key for sensitive data
       - PB_ENCRYPTION_KEY=${PB_ENCRYPTION_KEY:-}
-      # Timezone for event times in ActivityPub posts (e.g. Europe/London, America/New_York)
+      # The zone your events happen in (e.g. Europe/London, America/New_York). Sets the
+      # local dates recurring events repeat on, iCal feeds, Fediverse/newsletter schedules
+      # and Mobilizon times. Set it before adding recurring events (see DEPLOY.md).
       - TZ=${TZ:-UTC}
       # Optional: client-IP header set by a reverse proxy in front of Gather (e.g. X-Forwarded-For).
       # Only set this if Gather is ONLY reachable through that proxy.

@@ -36,6 +36,10 @@ import (
 const defaultFavicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#6366f1"/><rect x="6" y="4" width="20" height="24" rx="3" fill="#fff"/><rect x="10" y="3" width="2" height="4" rx="1" fill="#6366f1"/><rect x="20" y="3" width="2" height="4" rx="1" fill="#6366f1"/><line x1="6" y1="12" x2="26" y2="12" stroke="#e0e0e0" stroke-width="1"/><circle cx="12" cy="17" r="1.5" fill="#6366f1"/><circle cx="16" cy="17" r="1.5" fill="#6366f1"/><circle cx="20" cy="17" r="1.5" fill="#6366f1"/><circle cx="12" cy="22" r="1.5" fill="#6366f1"/><circle cx="16" cy="22" r="1.5" fill="#6366f1"/></svg>`
 
 func main() {
+	if err := recurrence.CheckTimezone(os.Getenv("TZ")); err != nil {
+		log.Fatalf("[FATAL] %v", err)
+	}
+
 	app := pocketbase.NewWithConfig(pocketbase.Config{
 		// LOG_STDOUT=1 enables dev-mode pretty printing of all logs to stdout
 		DefaultDev: os.Getenv("LOG_STDOUT") != "",
@@ -761,14 +765,14 @@ func main() {
 			now := time.Now().UTC()
 			rangeStart := now
 			if rangeStartStr != "" {
-				if t, err := time.Parse("2006-01-02", rangeStartStr); err == nil {
+				if t, err := time.ParseInLocation("2006-01-02", rangeStartStr, time.Local); err == nil {
 					rangeStart = t
 				}
 			}
 			rangeEnd := now.AddDate(0, 3, 0)
 			if rangeEndStr != "" {
-				if t, err := time.Parse("2006-01-02", rangeEndStr); err == nil {
-					rangeEnd = t.Add(24*time.Hour - time.Second)
+				if t, err := time.ParseInLocation("2006-01-02", rangeEndStr, time.Local); err == nil {
+					rangeEnd = t.AddDate(0, 0, 1).Add(-time.Second)
 				}
 			}
 
@@ -809,14 +813,15 @@ func main() {
 				return re.BadRequestError("Invalid date in event ID", err)
 			}
 
-			originalStart := record.GetDateTime("start_datetime").Time()
-			occStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(),
-				originalStart.Hour(), originalStart.Minute(), originalStart.Second(), 0, time.UTC)
+			originalStart := record.GetDateTime("start_datetime").Time().In(time.Local)
+			// Search the whole local day: a wall-clock time that falls in a DST gap
+			// isn't at the same hour on that date, so it can't be rebuilt directly.
+			dayStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(), 0, 0, 0, 0, time.Local)
 
 			rule := record.GetString("recurrence_rule")
 			exceptions := record.GetString("recurrence_exceptions")
 
-			occurrences, err := recurrence.Expand(rule, originalStart, occStart, occStart.Add(time.Second))
+			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1))
 			if err != nil || len(occurrences) == 0 {
 				return re.NotFoundError("Occurrence not found", nil)
 			}
@@ -825,6 +830,7 @@ func main() {
 				return re.NotFoundError("This occurrence has been cancelled", nil)
 			}
 
+			occStart := occurrences[0]
 			originalEnd := record.GetDateTime("end_datetime").Time()
 			ve := recurrence.BuildVirtualEvent(baseID, originalStart, originalEnd, occStart)
 			return re.JSON(200, recurrence.RecordToExpandedPublic(se.App, record, ve.ID, &ve))

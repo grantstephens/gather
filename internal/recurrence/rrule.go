@@ -13,10 +13,18 @@ const MaxHorizon = 365 * 24 * time.Hour
 
 // Expand returns all occurrence start times for the given RRULE within [rangeStart, rangeEnd).
 // For rules without UNTIL or COUNT, expansion is capped at 1 year from dtstart.
+//
+// Rules are expanded in local time (time.Local, set from the TZ env var), so
+// BYDAY/BYSETPOS match the calendar day people see and wall-clock times stay
+// fixed across DST changes. Returned times are in time.Local.
 func Expand(rule string, dtstart time.Time, rangeStart time.Time, rangeEnd time.Time) ([]time.Time, error) {
-	ruleStr := fmt.Sprintf("DTSTART:%s\nRRULE:%s", dtstart.UTC().Format("20060102T150405Z"), rule)
+	opt, err := rrule.StrToROption(rule)
+	if err != nil {
+		return nil, fmt.Errorf("invalid RRULE %q: %w", rule, err)
+	}
+	opt.Dtstart = dtstart.In(time.Local)
 
-	r, err := rrule.StrToRRule(ruleStr)
+	r, err := rrule.NewRRule(*opt)
 	if err != nil {
 		return nil, fmt.Errorf("invalid RRULE %q: %w", rule, err)
 	}
@@ -163,4 +171,25 @@ func dayAbbrevToFull(abbrev string) string {
 	default:
 		return abbrev
 	}
+}
+
+// ExceptionsToLocal converts exception dates saved while occurrences were
+// expanded in UTC to the local dates they are matched against now. Each
+// exception names the occurrence at that UTC date and start's UTC time of day;
+// the result is the local date of that same instant.
+func ExceptionsToLocal(start time.Time, exceptions string) string {
+	if exceptions == "" {
+		return exceptions
+	}
+	start = start.UTC()
+	parts := strings.Split(exceptions, ",")
+	for i, ex := range parts {
+		d, err := time.Parse("2006-01-02", strings.TrimSpace(ex))
+		if err != nil {
+			continue
+		}
+		occ := time.Date(d.Year(), d.Month(), d.Day(), start.Hour(), start.Minute(), start.Second(), 0, time.UTC)
+		parts[i] = occ.In(time.Local).Format("2006-01-02")
+	}
+	return strings.Join(parts, ",")
 }

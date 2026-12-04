@@ -820,7 +820,7 @@ make build
             <tr>
               <td><code>TZ</code></td>
               <td><code>UTC</code></td>
-              <td>IANA timezone (e.g. <code>Europe/London</code>). Affects iCal feeds and event JSON-LD dates.</td>
+              <td>IANA name of the zone your events happen in (e.g. <code>Europe/London</code>). Recurring events repeat on local dates in this zone, and iCal feeds write them in it. Also sets JSON-LD date offsets, the Fediverse and newsletter schedules, and the times sent to Mobilizon. Set it before adding recurring events: changing it later can move them to a different day.</td>
             </tr>
           </tbody>
         </table>

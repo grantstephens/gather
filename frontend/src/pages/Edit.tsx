@@ -7,6 +7,12 @@ import { MarkdownEditor } from '../components/MarkdownEditor'
 import { RecurrencePicker } from '../components/RecurrencePicker'
 import './Submit.css'
 
+// YYYY-MM-DD in local time (toISOString() would give the UTC date)
+function toLocalDateInput(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 interface Props {
   path?: string
   id?: string
@@ -50,12 +56,12 @@ export function Edit({ id }: Props) {
 
         // Parse dates
         const start = new Date(loadedEvent.start_datetime)
-        setStartDate(start.toISOString().split('T')[0])
+        setStartDate(toLocalDateInput(start))
         setStartTime(start.toTimeString().slice(0, 5))
 
         if (loadedEvent.end_datetime) {
           const end = new Date(loadedEvent.end_datetime)
-          setEndDate(end.toISOString().split('T')[0])
+          setEndDate(toLocalDateInput(end))
           setEndTime(end.toTimeString().slice(0, 5))
         }
 
