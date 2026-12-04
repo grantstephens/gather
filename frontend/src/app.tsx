@@ -255,9 +255,11 @@ export function App() {
             <a href="/picks" class="footer-link" data-umami-event="footer-picks">Weekend picks</a>
             <a href="/feed.rss" class="footer-link" data-umami-event="feed-rss" data-native>RSS</a>
             <a href="/feed.ics" class="footer-link" data-umami-event="feed-ical" data-native>iCal</a>
-            <button class="footer-link footer-fediverse-link" onClick={() => setFediverseDialogOpen(true)} data-umami-event="fediverse-follow">
-              Fediverse
-            </button>
+            {settings?.ap_enabled && (
+              <button class="footer-link footer-fediverse-link" onClick={() => setFediverseDialogOpen(true)} data-umami-event="fediverse-follow">
+                Fediverse
+              </button>
+            )}
           </div>
           <div class="footer-powered">
             Powered by <a href="https://gather.hub13.xyz/" class="footer-link footer-powered-link" target="_blank" rel="noopener noreferrer" data-umami-event="powered-by-gather">gather<span class="brand-dot">.</span></a>
