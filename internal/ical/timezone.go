@@ -7,30 +7,51 @@ import (
 	"time"
 )
 
-// feedZone is the named zone recurring events are expanded in (the server's
-// TZ, which recurrence.Expand uses via time.Local). It returns nil when that
-// zone is UTC or has no IANA name; recurring events are then written in UTC.
+// feedZone is the zone recurring events are written in: time.Local, which is
+// what recurrence.Expand uses, so the feed and the site agree on dates. It
+// returns nil when that zone is UTC, and recurring events are then written in UTC.
 //
-// time.Local is named "Local" when TZ is unset, so the name comes from TZ,
-// falling back to the /etc/localtime symlink that sets time.Local then.
+// time.Local is only named "Local" when TZ is unset, so the zone's IANA name
+// is recovered from /etc/localtime or /etc/timezone when possible. If it
+// can't be, time.Local itself is used and VTIMEZONE carries the rules.
 func feedZone() *time.Location {
-	name, ok := os.LookupEnv("TZ")
-	if !ok {
-		name, _ = os.Readlink("/etc/localtime")
+	loc := time.Local
+	if loc.String() == "Local" {
+		if name := hostZoneName(); name != "" {
+			if l, err := time.LoadLocation(name); err == nil {
+				loc = l
+			}
+		}
 	}
-	name = strings.TrimPrefix(name, ":")
-	if i := strings.Index(name, "zoneinfo/"); i >= 0 {
-		name = name[i+len("zoneinfo/"):]
-	}
-	switch name {
-	case "", "UTC", "Etc/UTC", "Universal", "Zulu":
-		return nil
-	}
-	loc, err := time.LoadLocation(name)
-	if err != nil {
+	if isUTC(loc) {
 		return nil
 	}
 	return loc
+}
+
+// hostZoneName reads the system zone name: the /etc/localtime symlink target,
+// or /etc/timezone when /etc/localtime is a plain file (common in containers).
+func hostZoneName() string {
+	if link, err := os.Readlink("/etc/localtime"); err == nil {
+		if i := strings.Index(link, "zoneinfo/"); i >= 0 {
+			return link[i+len("zoneinfo/"):]
+		}
+	}
+	if b, err := os.ReadFile("/etc/timezone"); err == nil {
+		return strings.TrimSpace(string(b))
+	}
+	return ""
+}
+
+// isUTC reports whether loc has no offset from UTC at either solstice.
+func isUTC(loc *time.Location) bool {
+	y := time.Now().Year()
+	for _, m := range []time.Month{time.January, time.July} {
+		if _, off := time.Date(y, m, 1, 0, 0, 0, 0, loc).Zone(); off != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // transition is one change of a zone's UTC offset.
@@ -148,6 +169,11 @@ func yearlyRules(trs []transition) (rules []yearlyRule, ok bool) {
 		if !found {
 			return nil, false
 		}
+	}
+	// A lone change, or one change a year, is not a pattern: a zone that
+	// made one permanent switch would otherwise flip offsets every year.
+	if years < 2 || len(rules) < 2 {
+		return nil, false
 	}
 	return rules, len(rules)*years == len(trs)
 }

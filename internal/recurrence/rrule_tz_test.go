@@ -63,3 +63,16 @@ func TestExpandWeeklyAcrossDST(t *testing.T) {
 		}
 	}
 }
+
+func TestExceptionsToLocal(t *testing.T) {
+	loc := withLocal(t, "America/Vancouver")
+	// 19:00 Vancouver on a Tuesday is Wednesday 03:00 UTC; the exception was saved as the UTC date.
+	start := time.Date(2026, 12, 8, 19, 0, 0, 0, loc).UTC()
+	got := ExceptionsToLocal(start, "2027-01-13, 2027-02-10")
+	if want := "2027-01-12,2027-02-09"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := ExceptionsToLocal(start, ""); got != "" {
+		t.Errorf("empty: got %q", got)
+	}
+}

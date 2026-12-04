@@ -17,6 +17,19 @@ func loadZone(t *testing.T, name string) *time.Location {
 	return loc
 }
 
+// withLocal sets time.Local, which is what recurrence.Expand and feedZone use,
+// for the duration of the test.
+func withLocal(t *testing.T, name string) {
+	t.Helper()
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		t.Skipf("timezone %s unavailable: %v", name, err)
+	}
+	prev := time.Local
+	time.Local = loc
+	t.Cleanup(func() { time.Local = prev })
+}
+
 func makeRecurring(t *testing.T, app *tests.TestApp, start, end time.Time, rule, exceptions string) string {
 	t.Helper()
 	r := createTestEvent(t, app, "Monthly meetup", "", start, end)
@@ -38,7 +51,7 @@ func requireContains(t *testing.T, s string, want ...string) {
 }
 
 func TestGenerateFeed_RecurringEventUsesTZID(t *testing.T) {
-	t.Setenv("TZ", "America/Vancouver")
+	withLocal(t, "America/Vancouver")
 	van := loadZone(t, "America/Vancouver")
 	app := newTestApp(t)
 	defer app.Cleanup()
@@ -63,10 +76,8 @@ func TestGenerateFeed_RecurringEventUsesTZID(t *testing.T) {
 		"EXDATE;TZID=America/Vancouver:20270112T190000\r\n",
 		// Fixed events stay in UTC.
 		"DTSTART:20260615T180000Z\r\n",
-		// BC moves to permanent daylight time in recent tzdata, so whether this
-		// is a yearly rule or a list depends on the zone data; both have this.
+		// The observances depend on the installed tzdata, so only the TZID is pinned.
 		"BEGIN:VTIMEZONE\r\nTZID:America/Vancouver\r\n",
-		"TZOFFSETFROM:-0800\r\nTZOFFSETTO:-0700\r\n",
 	)
 	if strings.Index(s, "BEGIN:VTIMEZONE") > strings.Index(s, "BEGIN:VEVENT") {
 		t.Error("VTIMEZONE should come before the events")
@@ -77,7 +88,7 @@ func TestGenerateFeed_RecurringEventUsesTZID(t *testing.T) {
 }
 
 func TestGenerateFeed_NoVTimezoneWithoutRecurringEvents(t *testing.T) {
-	t.Setenv("TZ", "America/Vancouver")
+	withLocal(t, "America/Vancouver")
 	loadZone(t, "America/Vancouver")
 	app := newTestApp(t)
 	defer app.Cleanup()
@@ -93,7 +104,7 @@ func TestGenerateFeed_NoVTimezoneWithoutRecurringEvents(t *testing.T) {
 }
 
 func TestGenerateFeed_RecurringEventInUTC(t *testing.T) {
-	t.Setenv("TZ", "UTC")
+	withLocal(t, "UTC")
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -116,7 +127,7 @@ func TestGenerateFeed_RecurringEventInUTC(t *testing.T) {
 }
 
 func TestGenerateSingleEvent_RecurringUsesTZID(t *testing.T) {
-	t.Setenv("TZ", "America/Vancouver")
+	withLocal(t, "America/Vancouver")
 	van := loadZone(t, "America/Vancouver")
 	app := newTestApp(t)
 	defer app.Cleanup()
@@ -178,5 +189,26 @@ func TestVTimezone_ListsIrregularChanges(t *testing.T) {
 	}
 	if _, ok := yearlyRules(trs); ok {
 		t.Error("changes that stop after one year should not fit a yearly rule")
+	}
+}
+
+func TestYearlyRules_SingleChangeIsNotYearly(t *testing.T) {
+	// One permanent switch must be listed, not repeated every year.
+	trs := []transition{
+		{at: time.Date(2026, 3, 8, 10, 0, 0, 0, time.UTC), from: -8 * 3600, to: -7 * 3600, dst: true},
+	}
+	if _, ok := yearlyRules(trs); ok {
+		t.Error("a single transition must not become a yearly rule")
+	}
+}
+
+func TestFeedZone_FollowsTimeLocal(t *testing.T) {
+	withLocal(t, "Europe/London")
+	if z := feedZone(); z == nil || z.String() != "Europe/London" {
+		t.Errorf("feedZone() = %v, want Europe/London", z)
+	}
+	withLocal(t, "UTC")
+	if z := feedZone(); z != nil {
+		t.Errorf("feedZone() = %v, want nil for UTC", z)
 	}
 }

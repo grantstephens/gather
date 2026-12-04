@@ -137,7 +137,7 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 **Dev Mode Detection**: `DEV=1` environment variable switches backend to proxy frontend requests to Vite dev server on :5173
 
-**Timezone**: Times are stored in UTC. The `TZ` env var (`time.Local`) is the zone events happen in: `recurrence.Expand` matches rules against local dates and returns `time.Local` times, so occurrence IDs and `recurrence_exceptions` are local dates; iCal writes recurring events with `TZID`. Exceptions: `activitypub` reads `TZ` itself (default `Europe/London`), and `seo` formats readable dates in `Europe/London` regardless. Tests that depend on the zone set `time.Local` (or `t.Setenv("TZ", …)` for iCal) and restore it.
+**Timezone**: Times are stored in UTC. The `TZ` env var (`time.Local`) is the zone events happen in: `recurrence.Expand` matches rules against local dates and returns `time.Local` times, so occurrence IDs and `recurrence_exceptions` are local dates; iCal writes recurring events with `TZID`. Exceptions: `activitypub` reads `TZ` itself (default `Europe/London`), and `seo` formats readable dates in `Europe/London` regardless. The server refuses to start unless `TZ` is a valid zone (`recurrence.CheckTimezone`). Tests that depend on the zone set `time.Local` and restore it.
 
 **Frontend Embedding**: Production builds embed `frontend/dist/` into Go binary via `embed.go`
 

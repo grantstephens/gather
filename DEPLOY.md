@@ -41,7 +41,7 @@ Edit the environment variables before starting:
 | `PB_ADMIN_PASSWORD` | Yes | PocketBase superuser password — **change this!** |
 | `BASE_URL` | Yes | Your public URL — used for ActivityPub, feeds, and email links |
 | `PB_ENCRYPTION_KEY` | Recommended | Encryption key for sensitive fields. Generate: `openssl rand -hex 32` |
-| `TZ` | Recommended | IANA name of the zone your events happen in (e.g. `Europe/London`). Recurring events repeat on local dates in this zone ("2nd Tuesday", weekly at 19:00 across DST changes), and iCal feeds write them in it. Also sets the offset in JSON-LD dates, the 09:00 Fediverse posting time, the newsletter schedule and the times sent to Mobilizon (which falls back to `Europe/London` when unset). Set it before adding recurring events: changing it later can move them to a different day and bring back cancelled occurrences. |
+| `TZ` | **Required** | IANA name of the zone your events happen in (e.g. `Europe/London`). Recurring events repeat on local dates in this zone ("2nd Tuesday", weekly at 19:00 across DST changes), and iCal feeds write them in it. Also sets the offset in JSON-LD dates, the 09:00 Fediverse posting time, the newsletter schedule and the times sent to Mobilizon (which falls back to `Europe/London` when unset). Set it before adding recurring events: changing it later can move them to a different day and bring back cancelled occurrences. |
 
 ### 4. Start
 

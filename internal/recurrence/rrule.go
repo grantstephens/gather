@@ -172,3 +172,24 @@ func dayAbbrevToFull(abbrev string) string {
 		return abbrev
 	}
 }
+
+// ExceptionsToLocal converts exception dates saved while occurrences were
+// expanded in UTC to the local dates they are matched against now. Each
+// exception names the occurrence at that UTC date and start's UTC time of day;
+// the result is the local date of that same instant.
+func ExceptionsToLocal(start time.Time, exceptions string) string {
+	if exceptions == "" {
+		return exceptions
+	}
+	start = start.UTC()
+	parts := strings.Split(exceptions, ",")
+	for i, ex := range parts {
+		d, err := time.Parse("2006-01-02", strings.TrimSpace(ex))
+		if err != nil {
+			continue
+		}
+		occ := time.Date(d.Year(), d.Month(), d.Day(), start.Hour(), start.Minute(), start.Second(), 0, time.UTC)
+		parts[i] = occ.In(time.Local).Format("2006-01-02")
+	}
+	return strings.Join(parts, ",")
+}
