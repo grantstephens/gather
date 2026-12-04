@@ -16,9 +16,10 @@ import './Event.css'
 interface Props {
   path?: string
   id?: string
+  fullHeightImage?: boolean
 }
 
-export function Event({ id }: Props) {
+export function Event({ id, fullHeightImage = false }: Props) {
   const [event, setEvent] = useState<EventType | null>(null)
   const [loading, setLoading] = useState(true)
   usePageTitle(event?.title ?? '')
@@ -196,13 +197,14 @@ export function Event({ id }: Props) {
 
   const startDate = new Date(event.start_datetime)
   const endDate = event.end_datetime ? new Date(event.end_datetime) : null
-  const imageUrl = getImageUrl(event, '800x600')
-  const imageUrl400 = getImageUrl(event, '400x300')
+  // Full-height images use width-only thumbs so the image isn't cropped.
+  const imageUrl = getImageUrl(event, fullHeightImage ? '800x0' : '800x600')
+  const imageUrl400 = getImageUrl(event, fullHeightImage ? '400x0' : '400x300')
 
   return (
     <article class="event-page">
       {imageUrl && (
-        <div class="event-hero">
+        <div class={`event-hero${fullHeightImage ? ' event-hero--full-height' : ''}`}>
           <img
             src={imageUrl}
             srcset={`${imageUrl400} 400w, ${imageUrl} 800w`}

@@ -133,7 +133,7 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	}
 
 	// Pre-generate WebP thumbnails for common sizes
-	thumbSizes := []string{"400x300", "800x600", "100x100"}
+	thumbSizes := []string{"400x300", "800x600", "100x100", "400x0", "800x0"}
 	for _, thumbSize := range thumbSizes {
 		if err := generateAndSaveWebPThumbnail(fs, basePath, newFilename, webpBytes, thumbSize); err != nil {
 			log.Printf("Warning: Failed to generate %s thumbnail for %s: %v", thumbSize, newFilename, err)

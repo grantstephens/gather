@@ -16,9 +16,10 @@ function toLocalDateInput(d: Date): string {
 interface Props {
   path?: string
   id?: string
+  fullHeightImage?: boolean
 }
 
-export function Edit({ id }: Props) {
+export function Edit({ id, fullHeightImage = false }: Props) {
   const [eventData, setEventData] = useState<EventType | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -74,7 +75,7 @@ export function Edit({ id }: Props) {
         }
 
         if (loadedEvent.image) {
-          setExistingImage(getImageUrl(loadedEvent, '400x300') || null)
+          setExistingImage(getImageUrl(loadedEvent, fullHeightImage ? '800x0' : '400x300') || null)
         }
 
         setRecurrenceRule(loadedEvent.recurrence_rule || '')
@@ -177,7 +178,7 @@ export function Edit({ id }: Props) {
 
       <form class="submit-form" onSubmit={handleSubmit}>
         <div class="form-group">
-          <label for="title">Event Title *</label>
+          <label for="title">Title *</label>
           <input
             type="text"
             id="title"
@@ -261,16 +262,16 @@ export function Edit({ id }: Props) {
         </div>
 
         <div class="form-group">
-          <label>Event Image</label>
+          <label>Image</label>
           {imagePreview ? (
-            <div class="image-preview">
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
               <img src={imagePreview} alt="Preview" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
               </button>
             </div>
           ) : existingImage ? (
-            <div class="image-preview">
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
               <img src={existingImage} alt="Current" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
@@ -289,6 +290,11 @@ export function Edit({ id }: Props) {
                 <span class="image-upload-hint">Images auto-converted to WebP (max 20MB, no animated GIFs)</span>
               </label>
             </div>
+          )}
+          {fullHeightImage && (
+            <p class="image-upload-hint image-crop-note">
+              The full image is shown on the event page. If the site switches to cropped images, it will be cropped to a wide strip.
+            </p>
           )}
         </div>
 

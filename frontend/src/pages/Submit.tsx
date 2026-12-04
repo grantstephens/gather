@@ -12,9 +12,10 @@ declare const umami: { track: (event: string, data?: Record<string, unknown>) =>
 
 interface Props {
   path?: string
+  fullHeightImage?: boolean
 }
 
-export function Submit(_props: Props) {
+export function Submit({ fullHeightImage = false }: Props) {
   usePageTitle('Submit an Event')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -159,7 +160,7 @@ export function Submit(_props: Props) {
 
       <form class="submit-form" onSubmit={handleSubmit}>
         <div class="form-group">
-          <label for="title">Event Title *</label>
+          <label for="title">Title *</label>
           <input
             type="text"
             id="title"
@@ -244,9 +245,9 @@ export function Submit(_props: Props) {
         </div>
 
         <div class="form-group">
-          <label>Event Image</label>
+          <label>Image</label>
           {imagePreview ? (
-            <div class="image-preview">
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
               <img src={imagePreview} alt="Preview" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
@@ -265,6 +266,11 @@ export function Submit(_props: Props) {
                 <span class="image-upload-hint">Images auto-converted to WebP (max 20MB, no animated GIFs)</span>
               </label>
             </div>
+          )}
+          {fullHeightImage && (
+            <p class="image-upload-hint image-crop-note">
+              The full image is shown on the event page. If the site switches to cropped images, it will be cropped to a wide strip.
+            </p>
           )}
         </div>
 
