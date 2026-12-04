@@ -17,6 +17,15 @@
   object-fit: cover;
 }
 
+.event-hero.event-hero--full-height {
+  aspect-ratio: auto;
+}
+
+.event-hero--full-height img {
+  display: block;
+  height: auto;
+}
+
 .event-header {
   margin-bottom: var(--space-8);
 }

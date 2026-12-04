@@ -222,13 +222,13 @@ export function App() {
         <Suspense fallback={<div class="page-loading" aria-label="Loading..." />}>
           <Router>
             <Home path="/" weekStartsOn={settings?.monday_as_start_of_week ? 'monday' : 'sunday'} />
-            <Event path="/event/:id" />
-            <Submit path="/submit" />
+            <Event path="/event/:id" fullHeightImage={settings?.show_full_height_event_images ?? false} />
+            <Submit path="/submit" fullHeightImage={settings?.show_full_height_event_images ?? false} />
             <Tag path="/tag/:name" />
             <Place path="/place/:id" />
             <Login path="/login" />
             <Admin path="/admin" />
-            <Edit path="/edit/:id" />
+            <Edit path="/edit/:id" fullHeightImage={settings?.show_full_height_event_images ?? false} />
             <Search path="/search" />
             <Picks path="/picks" />
             <PicksPost path="/picks/:slug" />

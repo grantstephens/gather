@@ -73,6 +73,7 @@ export interface Settings extends BaseModel {
   allow_anonymous: boolean
   require_moderation: boolean
   monday_as_start_of_week: boolean
+  show_full_height_event_images?: boolean
   custom_css: string
   custom_head: string
   ap_enabled: boolean
