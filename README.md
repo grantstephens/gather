@@ -123,7 +123,7 @@ Once you have a frontend admin account:
 | `PB_ADMIN_PASSWORD` | `changeme` | PocketBase superuser password — change this! |
 | `BASE_URL` | `http://localhost:8090` | Public URL (used for ActivityPub, feeds, emails) |
 | `PB_ENCRYPTION_KEY` | _(empty)_ | Encryption key for sensitive data (`openssl rand -hex 32`) |
-| `TZ` | `UTC` | Timezone for event display (e.g. `Europe/London`). Affects iCal feeds and JSON-LD dates. |
+| `TZ` | `UTC` | IANA name of the zone your events happen in (e.g. `Europe/London`). Recurring events repeat on local dates in this zone ("2nd Tuesday", weekly at 19:00 across DST changes), and iCal feeds write them in it. Also sets the offset in JSON-LD dates, the 09:00 Fediverse posting time, the newsletter schedule and the times sent to Mobilizon (which falls back to `Europe/London` when unset). Set it before adding recurring events: changing it later can move them to a different day and bring back cancelled occurrences. |
 
 ### Reverse Proxy
 
@@ -170,7 +170,7 @@ Venue and town handles are the venue's slug (the last part of its `/place/...` U
 
 **What Mobilizon shows.** Title, description, start and end time, venue with address and map, approved tags, and the event image. Registration is external: Mobilizon links back to the Gather event page. The `Cost:` and `Source:` lines Gather adds to descriptions are removed, and a link to the Gather page is added instead, so price is not shown on Mobilizon.
 
-**Timezone.** Set the `TZ` environment variable (e.g. `Europe/London`, the default) to the zone your events happen in, or Mobilizon will show the wrong local time.
+**Timezone.** Set the `TZ` environment variable (e.g. `Europe/London`) to the zone your events happen in, or Mobilizon will show the wrong local time. When `TZ` is unset, Mobilizon gets `Europe/London`.
 
 **Timing.** Activities go through the delivery queue, which runs every 5 minutes, so allow a few minutes for changes to appear.
 

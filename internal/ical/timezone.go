@@ -11,8 +11,8 @@ import (
 // TZ, which recurrence.Expand uses via time.Local). It returns nil when that
 // zone is UTC or has no IANA name; recurring events are then written in UTC.
 //
-// time.Local is always called "Local", so the name comes from TZ, falling
-// back to the /etc/localtime symlink that sets time.Local when TZ is unset.
+// time.Local is named "Local" when TZ is unset, so the name comes from TZ,
+// falling back to the /etc/localtime symlink that sets time.Local then.
 func feedZone() *time.Location {
 	name, ok := os.LookupEnv("TZ")
 	if !ok {
