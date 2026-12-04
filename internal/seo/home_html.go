@@ -83,7 +83,10 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 	for _, t := range ActiveTags(app, now) {
 		browse.Tags = append(browse.Tags, Link{Text: humanizeTag(t.GetString("name")), URL: tagURL(baseURL, t.GetString("name"))})
 	}
-	picks, _ := app.FindRecordsByFilter("picks", "hidden = false", "-start_date", 30, 0)
+	var picks []*core.Record
+	if !PicksHidden(app) {
+		picks, _ = app.FindRecordsByFilter("picks", "hidden = false", "-start_date", 30, 0)
+	}
 	for _, pk := range picks {
 		if len(browse.Picks) >= 4 {
 			break

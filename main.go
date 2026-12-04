@@ -1083,6 +1083,9 @@ func main() {
 
 		// Picks index: SSR for bots
 		se.Router.GET("/picks", func(re *core.RequestEvent) error {
+			if seo.PicksHidden(se.App) {
+				return serveSPA(re) // SPA shows its not-found page
+			}
 			if !seo.IsBot(re.Request.Header.Get("User-Agent")) {
 				return serveSPA(re)
 			}
@@ -1097,6 +1100,9 @@ func main() {
 
 		// Picks post: SSR for bots
 		se.Router.GET("/picks/{slug}", func(re *core.RequestEvent) error {
+			if seo.PicksHidden(se.App) {
+				return serveSPA(re)
+			}
 			if !seo.IsBot(re.Request.Header.Get("User-Agent")) {
 				return serveSPA(re)
 			}
