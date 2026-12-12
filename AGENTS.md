@@ -116,10 +116,10 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 **Collections:**
 - `users`: Has `role` field (user/editor/admin)
-- `events`: Has `status` (draft/pending/published/cancelled), supports recurrence, AP federation
+- `events`: Has `status` (draft/pending/published/cancelled), supports recurrence, AP federation, and `image_display` (`''` = site default, `cropped`, `full`)
 - `places`: Has `status` (pending/approved), OSM integration
 - `tags`: Has `status` (pending/approved)
-- `settings`: Singleton for instance config
+- `settings`: Singleton for instance config. Feature switches are positive `*_enabled` flags (`anonymous_submissions_enabled`, `moderation_enabled`, `full_height_images_enabled`, `weekend_picks_enabled`, `newsletter_enabled`, `ap_enabled`), so a new boolean setting is named `<feature>_enabled` and labelled "Enable …" in `SettingsForm`. PocketBase bools default to false: anything that should default on must be set by the migration (backfill) and by whatever creates a settings record (`activitypub.EnsureKeypair`, the admin form, test fixtures). Week start is `week_start` (a select; empty = Sunday)
 - `ap_followers`, `ap_delivery_queue`: ActivityPub infrastructure
 - `picks`, `pages`, `newsletter_subscribers`: Editorial picks posts, custom pages, email subscribers
 - `ap_relay_followers`, `ap_subject_followers`, `ap_actors`: Mobilizon relay followers, place/town actor followers, and those actors' keypairs
@@ -141,9 +141,9 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 **Frontend Embedding**: Production builds embed `frontend/dist/` into Go binary via `embed.go`
 
-**Moderation Workflow**: Places and tags have approval status; events are blocked from publishing if dependencies aren't approved
+**Moderation Workflow**: Places and tags have approval status; events are blocked from publishing if dependencies aren't approved. `internal/hooks/moderation.go` enforces `anonymous_submissions_enabled` (403 on anonymous event creates) and `moderation_enabled` (off publishes non-staff submissions and approves their places and tags; on holds them as pending)
 
-**ActivityPub Integration**: Events can federate via ActivityPub when published; event hooks (`internal/hooks/events.go`) queue Notes for Fediverse followers and the Mobilizon `Event` shape for relay and place/town followers. Inbox signature checks and the delivery worker are shared by all actors.
+**ActivityPub Integration**: Federation only runs while `ap_enabled` is on: `activitypub.GateMiddleware` 404s `/ap/...` and webfinger, and the event hooks, delivery worker and cron jobs check `activitypub.Enabled`. Events can federate via ActivityPub when published; event hooks (`internal/hooks/events.go`) queue Notes for Fediverse followers and the Mobilizon `Event` shape for relay and place/town followers. Inbox signature checks and the delivery worker are shared by all actors.
 
 **Authentication**: PocketBase handles auth; frontend checks user role for conditional UI/features
 

@@ -94,7 +94,7 @@ Gather has two separate account systems (a PocketBase limitation):
 2. **App user** — logs into the frontend at `/login`. Register separately, then promote to admin:
    - Go to `/_/` > Collections > users > find your record > set `role` to `admin`
 
-Once promoted, go to **Admin > Settings** to configure your instance name, favicon, SEO description, moderation settings, ActivityPub federation, OAuth2 providers, and custom CSS.
+Once promoted, go to **Admin > Settings** to configure your instance name, favicon, SEO description, anonymous submissions and moderation, week start, full-height event images, Weekend Picks and the weekly email, ActivityPub federation, analytics, and custom CSS. OAuth2 providers are configured in the PocketBase dashboard (`/_/`).
 
 ---
 

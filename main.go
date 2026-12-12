@@ -174,6 +174,9 @@ func main() {
 		// (otherwise Googlebot is served the cached SPA shell after any human visit).
 		se.Router.BindFunc(middleware.VaryUserAgent)
 
+		// With federation switched off, none of the ActivityPub endpoints exist.
+		se.Router.BindFunc(activitypub.GateMiddleware(se.App))
+
 		// Compression middleware (zstd, gzip, deflate via klauspost/compress)
 		// Skip in dev: compressWriter doesn't implement http.Hijacker, breaking Vite HMR WebSocket upgrades
 		if os.Getenv("DEV") == "" {
@@ -889,7 +892,9 @@ func main() {
 
 		// ActivityPub delivery worker — every 5 minutes
 		if err := se.App.Cron().Add("ap-delivery", "*/5 * * * *", func() {
-			activitypub.ProcessDeliveryQueue(se.App)
+			if activitypub.Enabled(se.App) {
+				activitypub.ProcessDeliveryQueue(se.App)
+			}
 		}); err != nil {
 			se.App.Logger().Error("cron: failed to register ap-delivery", "error", err)
 		}
@@ -905,6 +910,10 @@ func main() {
 				if role != "admin" {
 					return re.ForbiddenError("Superuser or admin required", nil)
 				}
+			}
+
+			if !activitypub.Enabled(se.App) {
+				return re.BadRequestError("ActivityPub is not enabled", nil)
 			}
 
 			var body struct {
@@ -955,6 +964,9 @@ func main() {
 				if role != "admin" {
 					return re.ForbiddenError("Superuser or admin required", nil)
 				}
+			}
+			if !activitypub.Enabled(se.App) {
+				return re.BadRequestError("ActivityPub is not enabled", nil)
 			}
 			go activitypub.ProcessDeliveryQueue(se.App)
 			return re.JSON(200, map[string]any{"status": "processing"})

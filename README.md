@@ -105,15 +105,18 @@ Gather has two separate account systems (this is a PocketBase limitation):
 Once you have a frontend admin account:
 
 1. Log in at `/login`
-2. Go to **Admin** > **Settings** to configure:
-   - **Site name** and **subtitle**
-   - **Favicon** (auto-converted to WebP)
-   - **SEO description** for search engines and social previews
-   - **Submissions**: enable anonymous submissions (logged-out visitors can submit) and enable moderation (new submissions wait for an editor or admin; off publishes them straight away). Both are on by default.
-   - **Week start** (any day) for the home page calendar
-   - **ActivityPub** federation toggle
-   - **OAuth2** social login providers
-   - **Custom CSS** and **tracking/head code**
+2. Go to **Admin** > **Settings** to configure. Every on/off switch is an "Enable …" checkbox:
+   - **Branding**: site name, subtitle, SEO description for search engines and social previews, and favicon (auto-converted to WebP)
+   - **Behavior**:
+     - **Enable anonymous event submissions**: logged-out visitors can submit events. Off means only logged-in users can; the server rejects anonymous creates. On by default.
+     - **Enable moderation of new events**: submissions from anyone but editors and admins wait for approval. Off publishes them straight away (and approves the venues and tags they bring). On by default.
+     - **Week starts on**: any day, for the home page calendar.
+     - **Enable full-height event images by default**: event pages show the whole image instead of a wide crop. Each event can override this ("Image on event page") when it is submitted or edited.
+   - **Weekend Picks**: **Enable Weekend Picks** (on by default; off hides picks everywhere and stops the email) and the weekly email (see below)
+   - **Analytics**: Umami script, website ID and host URL
+   - **Advanced**: **Enable ActivityPub federation** (see below), how many days before an event it is posted to the Fediverse, tracking/head code and custom CSS
+
+   OAuth2 social login providers are configured in the PocketBase dashboard (`/_/`).
 
 ### Environment Variables
 
@@ -151,7 +154,7 @@ Your instance automatically provides:
 
 ### Fediverse and Mobilizon
 
-Gather publishes events as ActivityPub. Three kinds of actor exist, each for a different audience:
+Gather publishes events as ActivityPub. Everything on this page, the Fediverse posts, the Mobilizon relay and the venue and town actors, is controlled by **Enable ActivityPub federation** (Admin > Settings > Advanced). While it is off, every `/ap/...` endpoint and webfinger answer 404, nothing is queued for delivery, and no posts or picks announcements go out. A fresh install has it on. Three kinds of actor exist, each for a different audience:
 
 | Actor | Handle | Who follows it | What they receive |
 |---|---|---|---|
