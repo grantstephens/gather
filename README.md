@@ -187,7 +187,7 @@ Subscribers get the coming weekend's Editorial Picks post by email, once a week,
 Things worth knowing:
 
 - A picks post counts when it's visible, hasn't been sent, is dated Friday to Sunday of the coming weekend, and has at least one published event still to come. If the post goes up after the scheduled time, that week is skipped.
-- **Hide Weekend Picks** (same section) takes picks off the public site (nav and footer links, home page teaser, `/picks` pages, sitemap) and stops the email. Picks posts stay editable in the admin.
+- **Enable Weekend Picks** (same section, on by default). Turn it off to take picks off the public site (nav and footer links, home page teaser, `/picks` pages, sitemap) and stop the email. Picks posts stay editable in the admin.
 - Tracking: links carry `utm_*` parameters, and a tiny image reports opens to Umami as a `newsletter-open` event (a rough indicator only: Apple Mail and Gmail pre-load images).
 - Publish a page with the slug `privacy` (**Admin > Pages**) and the signup box and emails link to it automatically. Start from [`docs/privacy-policy-template.md`](docs/privacy-policy-template.md). The **Email footer** setting is where a contact or postal address goes if your region expects one.
 - For providers to honour one-click unsubscribe, your sending domain's DKIM signature should cover the `List-Unsubscribe` and `List-Unsubscribe-Post` headers.

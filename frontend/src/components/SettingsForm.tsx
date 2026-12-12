@@ -339,13 +339,13 @@ export function SettingsForm() {
             <label>
               <input
                 type="checkbox"
-                checked={formData.hide_weekend_picks}
-                onChange={(e) => setFormData({ ...formData, hide_weekend_picks: (e.target as HTMLInputElement).checked })}
+                checked={!formData.hide_weekend_picks}
+                onChange={(e) => setFormData({ ...formData, hide_weekend_picks: !(e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Hide Weekend Picks
+              Enable Weekend Picks
             </label>
-            <small class="field-hint">Removes the picks pages, links and home page teaser from the public site, and stops the What’s on this weekend email. Picks posts stay in the admin page.</small>
+            <small class="field-hint">When off, the picks pages, links and home page teaser are removed from the public site and the What’s on this weekend email is switched off. Picks posts stay in the admin page.</small>
           </div>
 
           <NewsletterAdminPanel info={newsletter.info} />
