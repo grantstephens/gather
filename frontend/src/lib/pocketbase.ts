@@ -23,9 +23,6 @@ export interface Event {
   status: 'draft' | 'pending' | 'published' | 'cancelled'
   recurrence_rule?: string
   recurrence_exceptions?: string
-  parent_event?: string
-  ap_id?: string
-  edit_token?: string
   expand?: {
     place?: Place
     tags?: Tag[]
