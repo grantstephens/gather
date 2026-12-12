@@ -14,6 +14,7 @@ export interface Event {
   online_locations?: string[]
   tags?: string[]
   image?: string
+  image_display?: '' | 'cropped' | 'full'
   collectionId?: string
   base_event_id?: string
   author?: string
@@ -73,6 +74,7 @@ export interface Settings extends BaseModel {
   allow_anonymous: boolean
   require_moderation: boolean
   monday_as_start_of_week: boolean
+  show_full_height_event_images?: boolean
   custom_css: string
   custom_head: string
   ap_enabled: boolean

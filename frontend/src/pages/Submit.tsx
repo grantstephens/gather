@@ -6,15 +6,18 @@ import { PlaceSearch } from '../components/PlaceSearch'
 import { TagPicker } from '../components/TagPicker'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { RecurrencePicker } from '../components/RecurrencePicker'
+import { ImageDisplayField } from '../components/ImageDisplayField'
+import { isFullHeight, type ImageDisplay } from '../lib/imageDisplay'
 import './Submit.css'
 
 declare const umami: { track: (event: string, data?: Record<string, unknown>) => void } | undefined
 
 interface Props {
   path?: string
+  fullHeightDefault?: boolean
 }
 
-export function Submit(_props: Props) {
+export function Submit({ fullHeightDefault = false }: Props) {
   usePageTitle('Submit an Event')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -26,6 +29,8 @@ export function Submit(_props: Props) {
   const [tags, setTags] = useState<Tag[]>([])
   const [image, setImage] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [imageDisplay, setImageDisplay] = useState<ImageDisplay>('')
+  const fullHeightImage = isFullHeight(imageDisplay, fullHeightDefault)
   const [email, setEmail] = useState('')
   const [recurrenceRule, setRecurrenceRule] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -111,6 +116,7 @@ export function Submit(_props: Props) {
 
       if (image) {
         formData.append('image', image)
+        if (imageDisplay) formData.append('image_display', imageDisplay)
       }
 
       if (recurrenceRule) {
@@ -246,7 +252,7 @@ export function Submit(_props: Props) {
         <div class="form-group">
           <label>Event Image</label>
           {imagePreview ? (
-            <div class="image-preview">
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
               <img src={imagePreview} alt="Preview" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
@@ -267,6 +273,10 @@ export function Submit(_props: Props) {
             </div>
           )}
         </div>
+
+        {imagePreview && (
+          <ImageDisplayField value={imageDisplay} onChange={setImageDisplay} siteDefaultFull={fullHeightDefault} />
+        )}
 
         {!isLoggedIn && (
           <div class="form-group">

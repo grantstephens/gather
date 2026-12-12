@@ -13,6 +13,7 @@ interface FormData {
   allow_anonymous: boolean
   require_moderation: boolean
   monday_as_start_of_week: boolean
+  show_full_height_event_images: boolean
   custom_css: string
   custom_head: string
   ap_enabled: boolean
@@ -37,6 +38,7 @@ export function SettingsForm() {
     allow_anonymous: true,
     require_moderation: false,
     monday_as_start_of_week: false,
+    show_full_height_event_images: false,
     custom_css: '',
     custom_head: '',
     ap_enabled: false,
@@ -69,6 +71,7 @@ export function SettingsForm() {
           allow_anonymous: record.allow_anonymous ?? true,
           require_moderation: record.require_moderation ?? false,
           monday_as_start_of_week: record.monday_as_start_of_week ?? false,
+          show_full_height_event_images: record.show_full_height_event_images ?? false,
           custom_css: record.custom_css || '',
           custom_head: record.custom_head || '',
           ap_enabled: record.ap_enabled ?? false,
@@ -140,6 +143,7 @@ export function SettingsForm() {
         allow_anonymous: settings.allow_anonymous ?? true,
         require_moderation: settings.require_moderation ?? false,
         monday_as_start_of_week: settings.monday_as_start_of_week ?? false,
+        show_full_height_event_images: settings.show_full_height_event_images ?? false,
         custom_css: settings.custom_css || '',
           custom_head: settings.custom_head || '',
         ap_enabled: settings.ap_enabled ?? false,
@@ -170,6 +174,7 @@ export function SettingsForm() {
       data.append('allow_anonymous', formData.allow_anonymous.toString())
       data.append('require_moderation', formData.require_moderation.toString())
       data.append('monday_as_start_of_week', formData.monday_as_start_of_week.toString())
+      data.append('show_full_height_event_images', formData.show_full_height_event_images.toString())
       data.append('custom_css', formData.custom_css)
       data.append('custom_head', formData.custom_head)
       data.append('ap_enabled', formData.ap_enabled.toString())
@@ -328,6 +333,19 @@ export function SettingsForm() {
               />
               Week starts on Monday (calendar)
             </label>
+          </div>
+
+          <div class="form-group">
+            <label>
+              <input
+                type="checkbox"
+                checked={formData.show_full_height_event_images}
+                onChange={(e) => setFormData({ ...formData, show_full_height_event_images: (e.target as HTMLInputElement).checked })}
+                disabled={saving}
+              />
+              Show full-height event images on event pages by default
+            </label>
+            <small class="field-hint">Each event can override this when it is edited.</small>
           </div>
         </section>
 

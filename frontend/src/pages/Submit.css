@@ -113,6 +113,12 @@
   object-fit: cover;
 }
 
+.image-preview--full img {
+  display: block;
+  max-height: none;
+  height: auto;
+}
+
 .image-remove {
   position: absolute;
   top: var(--space-2);

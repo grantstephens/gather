@@ -228,13 +228,13 @@ export function App() {
         <Suspense fallback={<div class="page-loading" aria-label="Loading..." />}>
           <Router>
             <Home path="/" weekStartsOn={settings?.monday_as_start_of_week ? 'monday' : 'sunday'} showPicks={settingsLoaded && !picksHidden} />
-            <Event path="/event/:id" />
-            <Submit path="/submit" />
+            <Event path="/event/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
+            <Submit path="/submit" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
             <Tag path="/tag/:name" />
             <Place path="/place/:id" />
             <Login path="/login" />
             <Admin path="/admin" />
-            <Edit path="/edit/:id" />
+            <Edit path="/edit/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
             <Search path="/search" />
             {picksHidden ? <NotFound path="/picks" /> : <Picks path="/picks" />}
             {picksHidden ? <NotFound path="/picks/:slug" /> : <PicksPost path="/picks/:slug" />}

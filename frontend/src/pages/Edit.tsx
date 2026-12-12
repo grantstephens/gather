@@ -5,6 +5,8 @@ import { PlaceSearch } from '../components/PlaceSearch'
 import { TagPicker } from '../components/TagPicker'
 import { MarkdownEditor } from '../components/MarkdownEditor'
 import { RecurrencePicker } from '../components/RecurrencePicker'
+import { ImageDisplayField } from '../components/ImageDisplayField'
+import { isFullHeight, type ImageDisplay } from '../lib/imageDisplay'
 import './Submit.css'
 
 // YYYY-MM-DD in local time (toISOString() would give the UTC date)
@@ -16,9 +18,10 @@ function toLocalDateInput(d: Date): string {
 interface Props {
   path?: string
   id?: string
+  fullHeightDefault?: boolean
 }
 
-export function Edit({ id }: Props) {
+export function Edit({ id, fullHeightDefault = false }: Props) {
   const [eventData, setEventData] = useState<EventType | null>(null)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -31,6 +34,8 @@ export function Edit({ id }: Props) {
   const [image, setImage] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [existingImage, setExistingImage] = useState<string | null>(null)
+  const [imageDisplay, setImageDisplay] = useState<ImageDisplay>('')
+  const fullHeightImage = isFullHeight(imageDisplay, fullHeightDefault)
   const [removeExistingImage, setRemoveExistingImage] = useState(false)
   const [recurrenceRule, setRecurrenceRule] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -77,6 +82,7 @@ export function Edit({ id }: Props) {
           setExistingImage(getImageUrl(loadedEvent, '400x300') || null)
         }
 
+        setImageDisplay((loadedEvent.image_display || '') as ImageDisplay)
         setRecurrenceRule(loadedEvent.recurrence_rule || '')
       } catch (err) {
         setError('Failed to load event')
@@ -134,6 +140,7 @@ export function Edit({ id }: Props) {
         tags.forEach((t) => formData.append('tags', t.id))
         formData.append('recurrence_rule', recurrenceRule)
         formData.append('image', image)
+        formData.append('image_display', imageDisplay)
         await pb.collection('events').update(eventData.id, formData)
       } else {
         // Use JSON for updates without new images (more reliable)
@@ -145,6 +152,7 @@ export function Edit({ id }: Props) {
           place: place?.id || '',
           tags: tags.map(t => t.id),
           recurrence_rule: recurrenceRule,
+          image_display: imageDisplay,
         }
         // Clear image if user removed it
         if (removeExistingImage) {
@@ -263,15 +271,15 @@ export function Edit({ id }: Props) {
         <div class="form-group">
           <label>Event Image</label>
           {imagePreview ? (
-            <div class="image-preview">
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
               <img src={imagePreview} alt="Preview" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
               </button>
             </div>
           ) : existingImage ? (
-            <div class="image-preview">
-              <img src={existingImage} alt="Current" />
+            <div class={`image-preview${fullHeightImage ? ' image-preview--full' : ''}`}>
+              <img src={(eventData && getImageUrl(eventData, fullHeightImage ? '800x0' : '400x300')) || existingImage} alt="Current" />
               <button type="button" class="image-remove" onClick={removeImage}>
                 Remove
               </button>
@@ -291,6 +299,10 @@ export function Edit({ id }: Props) {
             </div>
           )}
         </div>
+
+        {(imagePreview || existingImage) && (
+          <ImageDisplayField value={imageDisplay} onChange={setImageDisplay} siteDefaultFull={fullHeightDefault} />
+        )}
 
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-large" disabled={submitting}>
