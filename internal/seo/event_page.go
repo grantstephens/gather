@@ -29,6 +29,7 @@ type EventPage struct {
 	MoreAtVenue                  []Link
 	Alternatives                 []Link // shown when the event has ended
 	FeaturedIn                   *Link
+	HidePicks                    bool   // admin hid Weekend Picks
 	SeriesLabel                  string // "Sat 10 Oct" when upcoming siblings exist
 	MetaTags, JSONLD             string
 }
@@ -66,7 +67,11 @@ func RenderEventHTML(p *EventPage) string {
 	b.WriteString("  <script type=\"application/ld+json\">\n" + p.JSONLD + "\n  </script>\n")
 	b.WriteString("</head>\n<body>\n")
 
-	w("  <nav><a href=\"%s/\">Home</a> <a href=\"%s/picks\">Weekend picks</a></nav>\n", htmlEscape(p.BaseURL), htmlEscape(p.BaseURL))
+	if p.HidePicks {
+		w("  <nav><a href=\"%s/\">Home</a></nav>\n", htmlEscape(p.BaseURL))
+	} else {
+		w("  <nav><a href=\"%s/\">Home</a> <a href=\"%s/picks\">Weekend picks</a></nav>\n", htmlEscape(p.BaseURL), htmlEscape(p.BaseURL))
+	}
 	b.WriteString("  <main>\n  <article>\n")
 	w("    <h1>%s</h1>\n", htmlEscape(p.Title))
 
@@ -150,17 +155,19 @@ func dateRangeText(start, end time.Time) string {
 // the name is plain text, so crawlers are never sent to a 404.
 func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.Time) (*EventPage, error) {
 	instanceName := "Gather"
+	hidePicks := false
 	if settings, err := app.FindFirstRecordByFilter("settings", ""); err == nil {
 		if name := settings.GetString("instance_name"); name != "" {
 			instanceName = name
 		}
+		hidePicks = settings.GetBool("hide_weekend_picks")
 	}
 	start := event.GetDateTime("start_datetime").Time()
 	end := event.GetDateTime("end_datetime").Time()
 	title := event.GetString("title")
 
 	p := &EventPage{
-		Title: title, InstanceName: instanceName, BaseURL: baseURL,
+		Title: title, InstanceName: instanceName, BaseURL: baseURL, HidePicks: hidePicks,
 		URL:         eventPageURL(baseURL, event),
 		Description: stripMarkdown(event.GetString("description")),
 		State:       EventLifecycle(event, now),
@@ -271,7 +278,10 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 	}
 
 	// featured in a weekend-picks post
-	picks, _ := app.FindRecordsByFilter("picks", "hidden = false && events ?~ {:id}", "-start_date", 5, 0, dbx.Params{"id": event.Id})
+	var picks []*core.Record
+	if !hidePicks {
+		picks, _ = app.FindRecordsByFilter("picks", "hidden = false && events ?~ {:id}", "-start_date", 5, 0, dbx.Params{"id": event.Id})
+	}
 	for _, pk := range picks {
 		if PickLifecycle(app, pk, now) != Retired {
 			p.FeaturedIn = &Link{Text: pk.GetString("title"), URL: baseURL + "/picks/" + pk.GetString("slug")}
