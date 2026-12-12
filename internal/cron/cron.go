@@ -94,10 +94,10 @@ func Register(app core.App, baseURL string) {
 		}
 	})
 
-	// Cancel events stuck in pending for more than 90 days (if require_moderation is enabled)
+	// Cancel events stuck in pending for more than 90 days (if moderation_enabled is enabled)
 	addJob("stale-pending-cleanup", "0 4 * * *", func() {
 		settings, err := app.FindFirstRecordByFilter("settings", "id != ''")
-		if err != nil || !settings.GetBool("require_moderation") {
+		if err != nil || !settings.GetBool("moderation_enabled") {
 			return
 		}
 		cutoff := time.Now().AddDate(0, 0, -90)

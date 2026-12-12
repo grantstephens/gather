@@ -75,9 +75,9 @@ func PlaceRef(place *core.Record) string {
 	return place.Id
 }
 
-// PicksHidden reports whether the admin has hidden Weekend Picks, in which case
+// PicksHidden reports whether the admin has turned Weekend Picks off, in which case
 // crawler pages, the sitemap and links leave picks out.
 func PicksHidden(app core.App) bool {
 	settings, err := app.FindFirstRecordByFilter("settings", "")
-	return err == nil && settings.GetBool("hide_weekend_picks")
+	return err == nil && !settings.GetBool("weekend_picks_enabled")
 }

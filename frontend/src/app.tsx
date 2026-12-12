@@ -57,7 +57,7 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const picksHidden = settings?.hide_weekend_picks ?? false
+  const picksHidden = settings ? !settings.weekend_picks_enabled : false
 
   const handleFediverseFollow = (e: Event) => {
     e.preventDefault()
@@ -227,14 +227,14 @@ export function App() {
       <main>
         <Suspense fallback={<div class="page-loading" aria-label="Loading..." />}>
           <Router>
-            <Home path="/" weekStartsOn={settings?.monday_as_start_of_week ? 'monday' : 'sunday'} showPicks={settingsLoaded && !picksHidden} />
-            <Event path="/event/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
-            <Submit path="/submit" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
+            <Home path="/" weekStartsOn={settings?.week_start || 'sunday'} showPicks={settingsLoaded && !picksHidden} />
+            <Event path="/event/:id" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
+            <Submit path="/submit" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
             <Tag path="/tag/:name" />
             <Place path="/place/:id" />
             <Login path="/login" />
             <Admin path="/admin" />
-            <Edit path="/edit/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
+            <Edit path="/edit/:id" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
             <Search path="/search" />
             {picksHidden ? <NotFound path="/picks" /> : <Picks path="/picks" />}
             {picksHidden ? <NotFound path="/picks/:slug" /> : <PicksPost path="/picks/:slug" />}

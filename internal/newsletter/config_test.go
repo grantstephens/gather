@@ -20,6 +20,7 @@ func setNewsletterSettings(t testing.TB, app *tests.TestApp, toggle bool, fields
 	if err != nil {
 		rec = core.NewRecord(col)
 		rec.Set("instance_name", "Test Gather")
+		rec.Set("weekend_picks_enabled", true)
 	}
 	rec.Set("newsletter_enabled", toggle)
 	for k, v := range fields {
@@ -101,5 +102,14 @@ func TestPrivacyURL(t *testing.T) {
 	}
 	if got := PrivacyURL(app); got != "/privacy" {
 		t.Errorf("PrivacyURL = %q, want /privacy", got)
+	}
+}
+
+func TestLoadConfigOffWhenPicksDisabled(t *testing.T) {
+	app := api.NewTestApp(t)
+	defer app.Cleanup()
+	setNewsletterSettings(t, app, true, map[string]any{"weekend_picks_enabled": false})
+	if cfg := LoadConfig(app); cfg.ToggleOn {
+		t.Error("the email is the weekend picks, so disabling picks must switch it off")
 	}
 }

@@ -30,7 +30,7 @@ func LoadConfig(app core.App) Config {
 		return cfg
 	}
 	// The email is the weekend picks, so hiding picks switches it off too.
-	cfg.ToggleOn = rec.GetBool("newsletter_enabled") && !rec.GetBool("hide_weekend_picks")
+	cfg.ToggleOn = rec.GetBool("newsletter_enabled") && rec.GetBool("weekend_picks_enabled")
 	cfg.SendDay = rec.GetInt("newsletter_send_day")
 	cfg.SendTime = rec.GetString("newsletter_send_time")
 	cfg.Footer = rec.GetString("newsletter_footer")

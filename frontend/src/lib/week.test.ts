@@ -21,3 +21,15 @@ describe('leadingBlanks', () => {
     expect(leadingBlanks(6, 'monday')).toBe(5)
   })
 })
+
+describe('any start day', () => {
+  it('starts on Saturday', () => {
+    expect(weekdayLabels('saturday')).toEqual(['Sa', 'Su', 'Mo', 'Tu', 'We', 'Th', 'Fr'])
+    expect(leadingBlanks(6, 'saturday')).toBe(0)
+    expect(leadingBlanks(0, 'saturday')).toBe(1)
+    expect(leadingBlanks(5, 'saturday')).toBe(6)
+  })
+  it('treats an unset value as Sunday', () => {
+    expect(weekdayLabels('' as never)).toEqual(['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'])
+  })
+})

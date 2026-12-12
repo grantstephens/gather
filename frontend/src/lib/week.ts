@@ -1,15 +1,21 @@
-export type WeekStart = 'sunday' | 'monday'
+export const WEEK_DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const
+export type WeekStart = (typeof WEEK_DAYS)[number]
 
-const SUNDAY_FIRST = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const MONDAY_FIRST = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+const LABELS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
+
+/** Index of the day in Date#getDay() terms (0 = Sunday). An unset or unknown value means Sunday. */
+function startIndex(weekStartsOn: string | undefined): number {
+  const i = WEEK_DAYS.indexOf(weekStartsOn as WeekStart)
+  return i < 0 ? 0 : i
+}
 
 /** Column headings for the month grid, starting on the configured day. */
 export function weekdayLabels(weekStartsOn: WeekStart): string[] {
-  return weekStartsOn === 'monday' ? MONDAY_FIRST : SUNDAY_FIRST
+  const i = startIndex(weekStartsOn)
+  return [...LABELS.slice(i), ...LABELS.slice(0, i)]
 }
 
 /** Empty cells before the 1st of a month, given that day's Date#getDay() (0 = Sunday). */
 export function leadingBlanks(firstDayOfMonthDow: number, weekStartsOn: WeekStart): number {
-  const offset = weekStartsOn === 'monday' ? 1 : 0
-  return (firstDayOfMonthDow - offset + 7) % 7
+  return (firstDayOfMonthDow - startIndex(weekStartsOn) + 7) % 7
 }

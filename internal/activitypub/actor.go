@@ -118,6 +118,9 @@ func EnsureKeypair(app core.App) error {
 			return err
 		}
 		settings = core.NewRecord(collection)
+		// A new record starts with the same defaults as the admin form.
+		settings.Set("weekend_picks_enabled", true)
+		settings.Set("anonymous_submissions_enabled", true)
 	}
 
 	if settings.GetString("ap_private_key") != "" {
