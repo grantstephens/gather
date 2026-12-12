@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -13,11 +14,39 @@ func formatICSTime(t time.Time) string {
 }
 
 func escapeICS(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
 	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, ";", "\\;")
 	s = strings.ReplaceAll(s, ",", "\\,")
 	s = strings.ReplaceAll(s, "\n", "\\n")
 	return s
+}
+
+// maxLineOctets is the longest a content line may be, excluding its CRLF
+// (RFC 5545 section 3.1).
+const maxLineOctets = 75
+
+// foldLine returns line as one or more CRLF-terminated content lines of at
+// most 75 octets each. Continuation lines start with a single space, which
+// counts towards their length and is removed when the line is unfolded. It
+// never splits a multi-byte UTF-8 character.
+func foldLine(line string) string {
+	var sb strings.Builder
+	limit := maxLineOctets
+	for len(line) > limit {
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(line[cut]) {
+			cut--
+		}
+		sb.WriteString(line[:cut])
+		sb.WriteString("\r\n ")
+		line = line[cut:]
+		limit = maxLineOctets - 1 // reduce to 74 octets after the first line because the initial whitespace counts in the limit
+	}
+	sb.WriteString(line)
+	sb.WriteString("\r\n")
+	return sb.String()
 }
 
 func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
@@ -60,8 +89,8 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 	var sb strings.Builder
 	sb.WriteString("BEGIN:VCALENDAR\r\n")
 	sb.WriteString("VERSION:2.0\r\n")
-	sb.WriteString(fmt.Sprintf("PRODID:-//%s//Gather//EN\r\n", instanceName))
-	sb.WriteString(fmt.Sprintf("X-WR-CALNAME:%s\r\n", instanceName))
+	sb.WriteString(foldLine(fmt.Sprintf("PRODID:-//%s//Gather//EN", instanceName)))
+	sb.WriteString(foldLine("X-WR-CALNAME:" + escapeICS(instanceName)))
 	if zone != nil {
 		sb.WriteString(fmt.Sprintf("X-WR-TIMEZONE:%s\r\n", zone))
 		if !earliest.IsZero() {
@@ -94,7 +123,7 @@ func GenerateSingleEvent(app core.App, baseURL string, eventID string) ([]byte, 
 	var sb strings.Builder
 	sb.WriteString("BEGIN:VCALENDAR\r\n")
 	sb.WriteString("VERSION:2.0\r\n")
-	sb.WriteString(fmt.Sprintf("PRODID:-//%s//Gather//EN\r\n", instanceName))
+	sb.WriteString(foldLine(fmt.Sprintf("PRODID:-//%s//Gather//EN", instanceName)))
 	if usesZone {
 		sb.WriteString(vtimezone(zone, event.GetDateTime("start_datetime").Time(), time.Now()))
 	}
@@ -126,12 +155,12 @@ func writeEvent(sb *strings.Builder, event *core.Record, baseURL string, zone *t
 	}
 
 	sb.WriteString("BEGIN:VEVENT\r\n")
-	sb.WriteString(fmt.Sprintf("UID:%s@%s\r\n", event.Id, baseURL))
+	sb.WriteString(foldLine(fmt.Sprintf("UID:%s@%s", event.Id, baseURL)))
 	sb.WriteString(fmt.Sprintf("DTSTAMP:%s\r\n", formatICSTime(event.GetDateTime("created").Time())))
 	sb.WriteString("DTSTART" + prefix + formatTime(startTime) + "\r\n")
 	sb.WriteString("DTEND" + prefix + formatTime(endTime) + "\r\n")
 	if rrule != "" {
-		sb.WriteString(fmt.Sprintf("RRULE:%s\r\n", rrule))
+		sb.WriteString(foldLine("RRULE:" + rrule))
 		// Exceptions are occurrence dates as shown locally. EXDATE must match an
 		// occurrence's start exactly, so it carries the series' start time.
 		loc := time.UTC
@@ -148,14 +177,14 @@ func writeEvent(sb *strings.Builder, event *core.Record, baseURL string, zone *t
 			sb.WriteString("EXDATE" + prefix + formatTime(occ) + "\r\n")
 		}
 	}
-	sb.WriteString(fmt.Sprintf("SUMMARY:%s\r\n", escapeICS(event.GetString("title"))))
+	sb.WriteString(foldLine("SUMMARY:" + escapeICS(event.GetString("title"))))
 
 	if desc := event.GetString("description"); desc != "" {
 		desc = stripHTML(desc)
-		sb.WriteString(fmt.Sprintf("DESCRIPTION:%s\r\n", escapeICS(desc)))
+		sb.WriteString(foldLine("DESCRIPTION:" + escapeICS(desc)))
 	}
 
-	sb.WriteString(fmt.Sprintf("URL:%s/event/%s\r\n", baseURL, event.Id))
+	sb.WriteString(foldLine(fmt.Sprintf("URL:%s/event/%s", baseURL, event.Id)))
 	sb.WriteString("END:VEVENT\r\n")
 	return usesZone
 }
