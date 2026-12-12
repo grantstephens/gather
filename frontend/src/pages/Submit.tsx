@@ -15,9 +15,11 @@ declare const umami: { track: (event: string, data?: Record<string, unknown>) =>
 interface Props {
   path?: string
   fullHeightDefault?: boolean
+  anonymousEnabled?: boolean
+  moderationEnabled?: boolean
 }
 
-export function Submit({ fullHeightDefault = false }: Props) {
+export function Submit({ fullHeightDefault = false, anonymousEnabled = true, moderationEnabled = true }: Props) {
   usePageTitle('Submit an Event')
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -150,14 +152,31 @@ export function Submit({ fullHeightDefault = false }: Props) {
     }
   }
 
+  if (!isLoggedIn && !anonymousEnabled) {
+    return (
+      <div class="submit-page">
+        <h1>Submit an Event</h1>
+        <div class="submit-notice">
+          Event submissions are limited to logged-in users. <a href="/login" data-umami-event="submit-login-cta">Log in</a> to submit an event.
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div class="submit-page">
       <h1>Submit an Event</h1>
 
       {!isLoggedIn && (
         <div class="submit-notice">
-          You are submitting anonymously. Your event will be reviewed before being published.{' '}
-          <a href="/login" data-umami-event="submit-login-cta">Log in</a> to publish immediately.
+          {moderationEnabled ? (
+            <>
+              You are submitting anonymously. Your event will be reviewed before being published.{' '}
+              <a href="/login" data-umami-event="submit-login-cta">Log in</a> to publish immediately.
+            </>
+          ) : (
+            'You are submitting anonymously. Your event will be published straight away.'
+          )}
         </div>
       )}
 

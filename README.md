@@ -109,7 +109,7 @@ Once you have a frontend admin account:
    - **Site name** and **subtitle**
    - **Favicon** (auto-converted to WebP)
    - **SEO description** for search engines and social previews
-   - **Moderation** settings (anonymous submissions, require approval)
+   - **Submissions**: enable anonymous submissions (logged-out visitors can submit) and enable moderation (new submissions wait for an editor or admin; off publishes them straight away). Both are on by default.
    - **Week start** (any day) for the home page calendar
    - **ActivityPub** federation toggle
    - **OAuth2** social login providers

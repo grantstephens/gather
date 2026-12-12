@@ -16,6 +16,16 @@ func hashColor(name string) string {
 	return fmt.Sprintf("hsl(%d, 65%%, 45%%)", hue)
 }
 
+// settingFlag reads a boolean from the settings record. A missing record (a
+// fresh install) gives def.
+func settingFlag(app core.App, field string, def bool) bool {
+	rec, err := app.FindFirstRecordByFilter("settings", "id != ''")
+	if err != nil {
+		return def
+	}
+	return rec.GetBool(field)
+}
+
 func RegisterModerationHooks(app core.App) {
 	// Backfill colors for any existing tags that have none (non-blocking)
 	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
@@ -70,9 +80,9 @@ func RegisterModerationHooks(app core.App) {
 	})
 
 	// Auto-approve place and tags when an admin/editor creates or updates an event
-	approveEventDeps := func(e *core.RecordRequestEvent) {
+	approveEventDeps := func(e *core.RecordRequestEvent, force bool) {
 		isPrivileged := e.HasSuperuserAuth() || (e.Auth != nil && e.Auth.GetString("role") == "admin")
-		if !isPrivileged {
+		if !isPrivileged && !force {
 			return
 		}
 		if placeId := e.Record.GetString("place"); placeId != "" {
@@ -90,25 +100,36 @@ func RegisterModerationHooks(app core.App) {
 	}
 
 	app.OnRecordCreateRequest("events").BindFunc(func(e *core.RecordRequestEvent) error {
-		approveEventDeps(e)
-		// Enforce status on create: regular users can only create as draft or pending
-		if !e.HasSuperuserAuth() {
-			role := ""
-			if e.Auth != nil {
-				role = e.Auth.GetString("role")
-			}
-			if role != "admin" && role != "editor" {
-				status := e.Record.GetString("status")
-				if status == "published" || status == "cancelled" {
-					e.Record.Set("status", "pending")
-				}
+		isStaff := e.HasSuperuserAuth()
+		if e.Auth != nil {
+			role := e.Auth.GetString("role")
+			isStaff = isStaff || role == "admin" || role == "editor"
+		}
+
+		if !isStaff && e.Auth == nil && !settingFlag(app, "anonymous_submissions_enabled", true) {
+			return e.ForbiddenError("Anonymous submissions are turned off. Log in to submit an event.", nil)
+		}
+
+		// With moderation off, everyone else's submissions go live, and the
+		// places and tags they bring are approved with them.
+		moderated := settingFlag(app, "moderation_enabled", true)
+		approveEventDeps(e, !isStaff && !moderated)
+
+		if !isStaff {
+			status := e.Record.GetString("status")
+			switch {
+			case !moderated && status != "draft" && status != "cancelled":
+				e.Record.Set("status", "published")
+			case status == "published" || status == "cancelled":
+				// Regular users can only create as draft or pending
+				e.Record.Set("status", "pending")
 			}
 		}
 		return e.Next()
 	})
 
 	app.OnRecordUpdateRequest("events").BindFunc(func(e *core.RecordRequestEvent) error {
-		approveEventDeps(e)
+		approveEventDeps(e, false)
 		// Enforce status on update: regular users cannot set status to published or cancelled
 		if !e.HasSuperuserAuth() {
 			role := ""
