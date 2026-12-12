@@ -3,6 +3,7 @@ import { pb } from '../lib/pocketbase'
 import type { Settings } from '../lib/pocketbase'
 import { NewsletterAdminPanel, useNewsletterAdmin } from './NewsletterAdminPanel'
 import { DAY_NAMES } from '../lib/newsletter'
+import { WEEK_DAYS, type WeekStart } from '../lib/week'
 import './SettingsForm.css'
 
 interface FormData {
@@ -10,10 +11,10 @@ interface FormData {
   subtitle: string
   instance_description: string
   favicon: File | null
-  allow_anonymous: boolean
-  require_moderation: boolean
-  monday_as_start_of_week: boolean
-  show_full_height_event_images: boolean
+  anonymous_submissions_enabled: boolean
+  moderation_enabled: boolean
+  week_start: WeekStart
+  full_height_images_enabled: boolean
   custom_css: string
   custom_head: string
   ap_enabled: boolean
@@ -35,10 +36,10 @@ export function SettingsForm() {
     subtitle: '',
     instance_description: '',
     favicon: null,
-    allow_anonymous: true,
-    require_moderation: false,
-    monday_as_start_of_week: false,
-    show_full_height_event_images: false,
+    anonymous_submissions_enabled: true,
+    moderation_enabled: false,
+    week_start: 'sunday',
+    full_height_images_enabled: false,
     custom_css: '',
     custom_head: '',
     ap_enabled: false,
@@ -68,10 +69,10 @@ export function SettingsForm() {
           subtitle: record.subtitle || '',
           instance_description: record.instance_description || '',
           favicon: null,
-          allow_anonymous: record.allow_anonymous ?? true,
-          require_moderation: record.require_moderation ?? false,
-          monday_as_start_of_week: record.monday_as_start_of_week ?? false,
-          show_full_height_event_images: record.show_full_height_event_images ?? false,
+          anonymous_submissions_enabled: record.anonymous_submissions_enabled ?? true,
+          moderation_enabled: record.moderation_enabled ?? false,
+          week_start: record.week_start || 'sunday',
+          full_height_images_enabled: record.full_height_images_enabled ?? false,
           custom_css: record.custom_css || '',
           custom_head: record.custom_head || '',
           ap_enabled: record.ap_enabled ?? false,
@@ -140,10 +141,10 @@ export function SettingsForm() {
         subtitle: settings.subtitle || '',
         instance_description: settings.instance_description || '',
         favicon: null,
-        allow_anonymous: settings.allow_anonymous ?? true,
-        require_moderation: settings.require_moderation ?? false,
-        monday_as_start_of_week: settings.monday_as_start_of_week ?? false,
-        show_full_height_event_images: settings.show_full_height_event_images ?? false,
+        anonymous_submissions_enabled: settings.anonymous_submissions_enabled ?? true,
+        moderation_enabled: settings.moderation_enabled ?? false,
+        week_start: settings.week_start || 'sunday',
+        full_height_images_enabled: settings.full_height_images_enabled ?? false,
         custom_css: settings.custom_css || '',
           custom_head: settings.custom_head || '',
         ap_enabled: settings.ap_enabled ?? false,
@@ -171,10 +172,10 @@ export function SettingsForm() {
       data.append('instance_name', formData.instance_name)
       data.append('subtitle', formData.subtitle)
       data.append('instance_description', formData.instance_description)
-      data.append('allow_anonymous', formData.allow_anonymous.toString())
-      data.append('require_moderation', formData.require_moderation.toString())
-      data.append('monday_as_start_of_week', formData.monday_as_start_of_week.toString())
-      data.append('show_full_height_event_images', formData.show_full_height_event_images.toString())
+      data.append('anonymous_submissions_enabled', formData.anonymous_submissions_enabled.toString())
+      data.append('moderation_enabled', formData.moderation_enabled.toString())
+      data.append('week_start', formData.week_start)
+      data.append('full_height_images_enabled', formData.full_height_images_enabled.toString())
       data.append('custom_css', formData.custom_css)
       data.append('custom_head', formData.custom_head)
       data.append('ap_enabled', formData.ap_enabled.toString())
@@ -303,8 +304,8 @@ export function SettingsForm() {
             <label>
               <input
                 type="checkbox"
-                checked={formData.allow_anonymous}
-                onChange={(e) => setFormData({ ...formData, allow_anonymous: (e.target as HTMLInputElement).checked })}
+                checked={formData.anonymous_submissions_enabled}
+                onChange={(e) => setFormData({ ...formData, anonymous_submissions_enabled: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
               Enable anonymous event submissions
@@ -315,8 +316,8 @@ export function SettingsForm() {
             <label>
               <input
                 type="checkbox"
-                checked={formData.require_moderation}
-                onChange={(e) => setFormData({ ...formData, require_moderation: (e.target as HTMLInputElement).checked })}
+                checked={formData.moderation_enabled}
+                onChange={(e) => setFormData({ ...formData, moderation_enabled: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
               Enable moderation of new events
@@ -324,23 +325,23 @@ export function SettingsForm() {
           </div>
 
           <div class="form-group">
-            <label>
-              <input
-                type="checkbox"
-                checked={formData.monday_as_start_of_week}
-                onChange={(e) => setFormData({ ...formData, monday_as_start_of_week: (e.target as HTMLInputElement).checked })}
-                disabled={saving}
-              />
-              Week starts on Monday (calendar)
-            </label>
+            <label for="week_start">Week starts on (calendar)</label>
+            <select
+              id="week_start"
+              value={formData.week_start}
+              onChange={(e) => setFormData({ ...formData, week_start: (e.target as HTMLSelectElement).value as WeekStart })}
+              disabled={saving}
+            >
+              {WEEK_DAYS.map((day, i) => <option key={day} value={day}>{DAY_NAMES[i]}</option>)}
+            </select>
           </div>
 
           <div class="form-group">
             <label>
               <input
                 type="checkbox"
-                checked={formData.show_full_height_event_images}
-                onChange={(e) => setFormData({ ...formData, show_full_height_event_images: (e.target as HTMLInputElement).checked })}
+                checked={formData.full_height_images_enabled}
+                onChange={(e) => setFormData({ ...formData, full_height_images_enabled: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
               Enable full-height event images by default

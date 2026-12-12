@@ -1,4 +1,5 @@
 import PocketBase, { type BaseModel } from 'pocketbase'
+import type { WeekStart } from './week'
 
 export const pb = new PocketBase('/')
 
@@ -71,10 +72,10 @@ export interface Settings extends BaseModel {
   instance_name: string
   subtitle: string
   instance_description: string
-  allow_anonymous: boolean
-  require_moderation: boolean
-  monday_as_start_of_week: boolean
-  show_full_height_event_images?: boolean
+  anonymous_submissions_enabled: boolean
+  moderation_enabled: boolean
+  week_start?: '' | WeekStart
+  full_height_images_enabled?: boolean
   custom_css: string
   custom_head: string
   ap_enabled: boolean

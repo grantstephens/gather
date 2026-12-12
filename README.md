@@ -110,7 +110,7 @@ Once you have a frontend admin account:
    - **Favicon** (auto-converted to WebP)
    - **SEO description** for search engines and social previews
    - **Moderation** settings (anonymous submissions, require approval)
-   - **Week start** (Sunday or Monday) for the home page calendar
+   - **Week start** (any day) for the home page calendar
    - **ActivityPub** federation toggle
    - **OAuth2** social login providers
    - **Custom CSS** and **tracking/head code**
