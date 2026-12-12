@@ -38,6 +38,7 @@ export function App() {
   const [user, setUser] = useState<User | null>(pb.authStore.model as User | null)
   const [theme, setThemeState] = useState(getTheme())
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [settingsLoaded, setSettingsLoaded] = useState(false)
   const [navPages, setNavPages] = useState<PageRecord[]>([])
   const [footerPages, setFooterPages] = useState<PageRecord[]>([])
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -55,6 +56,8 @@ export function App() {
     window.addEventListener('scroll', onScroll, { passive: true })
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
+
+  const picksHidden = settings?.hide_weekend_picks ?? false
 
   const handleFediverseFollow = (e: Event) => {
     e.preventDefault()
@@ -86,6 +89,7 @@ export function App() {
         pb.collection('settings').getFirstListItem<Settings>('').catch(() => null),
         pb.collection('pages').getFullList<PageRecord>({ sort: 'sort_order,title' }).catch(() => [] as PageRecord[]),
       ]).then(([record, pageRecords]) => {
+        setSettingsLoaded(true)
         if (record) {
           setSettings(record)
 
@@ -196,7 +200,9 @@ export function App() {
           </button>
 
           <div id="primary-nav" class={`nav-links${mobileMenuOpen ? ' nav-links--open' : ''}`}>
-            <a href="/picks" class="nav-link" onClick={handleNavClick} data-umami-event="nav-picks">Weekend picks</a>
+            {!picksHidden && (
+              <a href="/picks" class="nav-link" onClick={handleNavClick} data-umami-event="nav-picks">Weekend picks</a>
+            )}
             <a href="/submit" class="nav-link nav-link--cta" onClick={handleNavClick} data-umami-event="nav-submit-event">Submit Event</a>
             {navPages.map(p => (
               <a key={p.id} href={`/${p.slug}`} class="nav-link" onClick={handleNavClick} data-umami-event={`nav-page-${p.slug}`}>{p.title}</a>
@@ -221,7 +227,7 @@ export function App() {
       <main>
         <Suspense fallback={<div class="page-loading" aria-label="Loading..." />}>
           <Router>
-            <Home path="/" weekStartsOn={settings?.monday_as_start_of_week ? 'monday' : 'sunday'} />
+            <Home path="/" weekStartsOn={settings?.monday_as_start_of_week ? 'monday' : 'sunday'} showPicks={settingsLoaded && !picksHidden} />
             <Event path="/event/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
             <Submit path="/submit" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
             <Tag path="/tag/:name" />
@@ -230,8 +236,8 @@ export function App() {
             <Admin path="/admin" />
             <Edit path="/edit/:id" fullHeightDefault={settings?.show_full_height_event_images ?? false} />
             <Search path="/search" />
-            <Picks path="/picks" />
-            <PicksPost path="/picks/:slug" />
+            {picksHidden ? <NotFound path="/picks" /> : <Picks path="/picks" />}
+            {picksHidden ? <NotFound path="/picks/:slug" /> : <PicksPost path="/picks/:slug" />}
             <Submitted path="/submitted" />
             <NewsletterConfirm path="/newsletter/confirm" />
             <NewsletterUnsubscribe path="/newsletter/unsubscribe" />
@@ -252,12 +258,16 @@ export function App() {
             {footerPages.map(page => (
               <a key={page.id} href={`/${page.slug}`} class="footer-link" data-umami-event={`footer-page-${page.slug}`}>{page.title}</a>
             ))}
-            <a href="/picks" class="footer-link" data-umami-event="footer-picks">Weekend picks</a>
+            {!picksHidden && (
+              <a href="/picks" class="footer-link" data-umami-event="footer-picks">Weekend picks</a>
+            )}
             <a href="/feed.rss" class="footer-link" data-umami-event="feed-rss" data-native>RSS</a>
             <a href="/feed.ics" class="footer-link" data-umami-event="feed-ical" data-native>iCal</a>
-            <button class="footer-link footer-fediverse-link" onClick={() => setFediverseDialogOpen(true)} data-umami-event="fediverse-follow">
-              Fediverse
-            </button>
+            {settings?.ap_enabled && (
+              <button class="footer-link footer-fediverse-link" onClick={() => setFediverseDialogOpen(true)} data-umami-event="fediverse-follow">
+                Fediverse
+              </button>
+            )}
           </div>
           <div class="footer-powered">
             Powered by <a href="https://gather.hub13.xyz/" class="footer-link footer-powered-link" target="_blank" rel="noopener noreferrer" data-umami-event="powered-by-gather">gather<span class="brand-dot">.</span></a>

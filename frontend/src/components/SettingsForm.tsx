@@ -25,6 +25,7 @@ interface FormData {
   newsletter_send_day: number
   newsletter_send_time: string
   newsletter_footer: string
+  hide_weekend_picks: boolean
 }
 
 export function SettingsForm() {
@@ -48,7 +49,8 @@ export function SettingsForm() {
     newsletter_enabled: false,
     newsletter_send_day: 4,
     newsletter_send_time: '',
-    newsletter_footer: ''
+    newsletter_footer: '',
+    hide_weekend_picks: false
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -80,7 +82,8 @@ export function SettingsForm() {
           newsletter_enabled: record.newsletter_enabled ?? false,
           newsletter_send_day: record.newsletter_send_day ?? 4,
           newsletter_send_time: record.newsletter_send_time || '',
-          newsletter_footer: record.newsletter_footer || ''
+          newsletter_footer: record.newsletter_footer || '',
+          hide_weekend_picks: record.hide_weekend_picks ?? false
         })
       } catch (err: any) {
         if (err.status === 404) {
@@ -151,7 +154,8 @@ export function SettingsForm() {
         newsletter_enabled: settings.newsletter_enabled ?? false,
         newsletter_send_day: settings.newsletter_send_day ?? 4,
         newsletter_send_time: settings.newsletter_send_time || '',
-        newsletter_footer: settings.newsletter_footer || ''
+        newsletter_footer: settings.newsletter_footer || '',
+        hide_weekend_picks: settings.hide_weekend_picks ?? false
       })
     }
     setError(null)
@@ -182,6 +186,7 @@ export function SettingsForm() {
       data.append('newsletter_send_day', formData.newsletter_send_day.toString())
       data.append('newsletter_send_time', formData.newsletter_send_time)
       data.append('newsletter_footer', formData.newsletter_footer)
+      data.append('hide_weekend_picks', formData.hide_weekend_picks.toString())
 
       if (formData.favicon) {
         data.append('favicon', formData.favicon)
@@ -346,7 +351,20 @@ export function SettingsForm() {
 
         {/* Newsletter Section */}
         <section class="settings-section">
-          <h2>What’s on this weekend email</h2>
+          <h2>Weekend Picks</h2>
+
+          <div class="form-group">
+            <label>
+              <input
+                type="checkbox"
+                checked={!formData.hide_weekend_picks}
+                onChange={(e) => setFormData({ ...formData, hide_weekend_picks: !(e.target as HTMLInputElement).checked })}
+                disabled={saving}
+              />
+              Enable Weekend Picks
+            </label>
+            <small class="field-hint">When off, the picks pages, links and home page teaser are removed from the public site and the What’s on this weekend email is switched off. Picks posts stay in the admin page.</small>
+          </div>
 
           <NewsletterAdminPanel info={newsletter.info} />
 

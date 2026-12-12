@@ -89,6 +89,7 @@ export interface Settings extends BaseModel {
   newsletter_send_day: number
   newsletter_send_time: string
   newsletter_footer: string
+  hide_weekend_picks: boolean
 }
 
 export interface PageRecord extends BaseModel {

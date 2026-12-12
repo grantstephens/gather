@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
@@ -267,5 +268,82 @@ func TestGenerateFeed_HTMLStrippedFromDescription(t *testing.T) {
 	}
 	if !strings.Contains(s, "DESCRIPTION:Rich content\r\n") {
 		t.Error("stripped text should be in DESCRIPTION")
+	}
+}
+
+func TestEscapeICS_CarriageReturns(t *testing.T) {
+	if got, want := escapeICS("a\r\nb\rc"), "a\\nb\\nc"; got != want {
+		t.Errorf("escapeICS = %q, want %q", got, want)
+	}
+}
+
+// checkFolded fails unless every content line in s is CRLF-terminated and at
+// most 75 octets with no bare line breaks or split UTF-8 characters. That
+// each fold adds exactly one space is checked by unfolding and comparing.
+func checkFolded(t *testing.T, s string) {
+	t.Helper()
+	if !strings.HasSuffix(s, "\r\n") {
+		t.Fatalf("output does not end with CRLF: %q", s)
+	}
+	for _, line := range strings.Split(strings.TrimSuffix(s, "\r\n"), "\r\n") {
+		if len(line) > 75 {
+			t.Errorf("line is %d octets, want <= 75: %q", len(line), line)
+		}
+		if strings.Contains(line, "\n") || strings.Contains(line, "\r") {
+			t.Errorf("bare line break in content line: %q", line)
+		}
+		if !utf8.ValidString(line) {
+			t.Errorf("line splits a UTF-8 character: %q", line)
+		}
+	}
+}
+
+func unfold(s string) string {
+	return strings.ReplaceAll(s, "\r\n ", "")
+}
+
+func TestFoldLine(t *testing.T) {
+	cases := []string{
+		"",
+		"SUMMARY:short",
+		"DESCRIPTION:" + strings.Repeat("x", 63), // exactly 75 octets
+		"DESCRIPTION:" + strings.Repeat("x", 64), // 76 octets
+		"DESCRIPTION:" + strings.Repeat("abcdefghij", 40),
+		"DESCRIPTION:" + strings.Repeat("café ☕ 🎉 ", 30),
+	}
+	for _, line := range cases {
+		got := foldLine(line)
+		checkFolded(t, got)
+		if u := strings.TrimSuffix(unfold(got), "\r\n"); u != line {
+			t.Errorf("unfold(foldLine(%q)) = %q", line, u)
+		}
+		if len(line) <= 75 && got != line+"\r\n" {
+			t.Errorf("foldLine(%q) = %q, want unfolded", line, got)
+		}
+	}
+}
+
+func TestGenerateFeed_LongMultilineDescriptionFolded(t *testing.T) {
+	app := newTestApp(t)
+	defer app.Cleanup()
+
+	desc := "First paragraph that is long enough to need folding across more than one content line, really.\n\n" +
+		"Second line, with commas; semicolons and ünïcödé characters — repeated: " + strings.Repeat("é🎉", 30) + "\r\nLast line."
+	start := time.Date(2026, 6, 15, 18, 0, 0, 0, time.UTC)
+	createTestEvent(t, app, "A title long enough that the SUMMARY line itself must be folded onto two lines", desc, start, time.Time{})
+
+	out, err := GenerateFeed(app, "https://example.com", "")
+	if err != nil {
+		t.Fatalf("GenerateFeed: %v", err)
+	}
+	s := string(out)
+	checkFolded(t, s)
+
+	want := "DESCRIPTION:" + escapeICS(desc) + "\r\n"
+	if !strings.Contains(unfold(s), want) {
+		t.Errorf("unfolded feed missing %q\n%s", want, s)
+	}
+	if !strings.Contains(s, "DESCRIPTION:First paragraph") || !strings.Contains(s, "\r\n ") {
+		t.Errorf("DESCRIPTION not folded as expected:\n%s", s)
 	}
 }

@@ -53,6 +53,9 @@ func GenerateSitemap(app core.App, baseURL string) ([]byte, error) {
 		entries = append(entries, SitemapEntry{URL: fmt.Sprintf("%s/place/%s", baseURL, PlaceRef(place)), LastMod: lastMod(place)})
 	}
 
+	if PicksHidden(app) {
+		return []byte(buildSitemapXML(baseURL, entries)), nil
+	}
 	picks, _ := AllRecords(app, "picks", "hidden = false", "-start_date")
 	entries = append(entries, SitemapEntry{URL: baseURL + "/picks", LastMod: newestMod(picks, now)})
 	for _, post := range picks {
