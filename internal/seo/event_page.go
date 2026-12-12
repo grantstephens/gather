@@ -160,7 +160,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		if name := settings.GetString("instance_name"); name != "" {
 			instanceName = name
 		}
-		hidePicks = settings.GetBool("hide_weekend_picks")
+		hidePicks = !settings.GetBool("weekend_picks_enabled")
 	}
 	start := event.GetDateTime("start_datetime").Time()
 	end := event.GetDateTime("end_datetime").Time()

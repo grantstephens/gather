@@ -25,7 +25,7 @@ interface FormData {
   newsletter_send_day: number
   newsletter_send_time: string
   newsletter_footer: string
-  hide_weekend_picks: boolean
+  weekend_picks_enabled: boolean
 }
 
 export function SettingsForm() {
@@ -50,7 +50,7 @@ export function SettingsForm() {
     newsletter_send_day: 4,
     newsletter_send_time: '',
     newsletter_footer: '',
-    hide_weekend_picks: false
+    weekend_picks_enabled: true
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -83,7 +83,7 @@ export function SettingsForm() {
           newsletter_send_day: record.newsletter_send_day ?? 4,
           newsletter_send_time: record.newsletter_send_time || '',
           newsletter_footer: record.newsletter_footer || '',
-          hide_weekend_picks: record.hide_weekend_picks ?? false
+          weekend_picks_enabled: record.weekend_picks_enabled ?? true
         })
       } catch (err: any) {
         if (err.status === 404) {
@@ -155,7 +155,7 @@ export function SettingsForm() {
         newsletter_send_day: settings.newsletter_send_day ?? 4,
         newsletter_send_time: settings.newsletter_send_time || '',
         newsletter_footer: settings.newsletter_footer || '',
-        hide_weekend_picks: settings.hide_weekend_picks ?? false
+        weekend_picks_enabled: settings.weekend_picks_enabled ?? true
       })
     }
     setError(null)
@@ -186,7 +186,7 @@ export function SettingsForm() {
       data.append('newsletter_send_day', formData.newsletter_send_day.toString())
       data.append('newsletter_send_time', formData.newsletter_send_time)
       data.append('newsletter_footer', formData.newsletter_footer)
-      data.append('hide_weekend_picks', formData.hide_weekend_picks.toString())
+      data.append('weekend_picks_enabled', formData.weekend_picks_enabled.toString())
 
       if (formData.favicon) {
         data.append('favicon', formData.favicon)
@@ -307,7 +307,7 @@ export function SettingsForm() {
                 onChange={(e) => setFormData({ ...formData, allow_anonymous: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Allow anonymous event submissions
+              Enable anonymous event submissions
             </label>
           </div>
 
@@ -319,7 +319,7 @@ export function SettingsForm() {
                 onChange={(e) => setFormData({ ...formData, require_moderation: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Require moderation for new events
+              Enable moderation of new events
             </label>
           </div>
 
@@ -343,7 +343,7 @@ export function SettingsForm() {
                 onChange={(e) => setFormData({ ...formData, show_full_height_event_images: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Show full-height event images on event pages by default
+              Enable full-height event images by default
             </label>
             <small class="field-hint">Each event can override this when it is edited.</small>
           </div>
@@ -357,8 +357,8 @@ export function SettingsForm() {
             <label>
               <input
                 type="checkbox"
-                checked={!formData.hide_weekend_picks}
-                onChange={(e) => setFormData({ ...formData, hide_weekend_picks: !(e.target as HTMLInputElement).checked })}
+                checked={formData.weekend_picks_enabled}
+                onChange={(e) => setFormData({ ...formData, weekend_picks_enabled: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
               Enable Weekend Picks
@@ -376,7 +376,7 @@ export function SettingsForm() {
                 onChange={(e) => setFormData({ ...formData, newsletter_enabled: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Email What’s on this weekend (the weekend picks) to subscribers
+              Enable the What’s on this weekend email (the weekend picks, sent to subscribers)
             </label>
             <small class="field-hint">Only works while PocketBase mail (SMTP and sender address) is configured. If there is no picks post for the coming weekend, nothing is sent.</small>
           </div>

@@ -57,7 +57,7 @@ export function App() {
     return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
-  const picksHidden = settings?.hide_weekend_picks ?? false
+  const picksHidden = settings ? !settings.weekend_picks_enabled : false
 
   const handleFediverseFollow = (e: Event) => {
     e.preventDefault()

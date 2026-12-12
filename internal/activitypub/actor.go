@@ -118,6 +118,7 @@ func EnsureKeypair(app core.App) error {
 			return err
 		}
 		settings = core.NewRecord(collection)
+		settings.Set("weekend_picks_enabled", true) // a new record must not switch picks off
 	}
 
 	if settings.GetString("ap_private_key") != "" {
