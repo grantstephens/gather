@@ -34,12 +34,20 @@ func TestGateMiddleware(t *testing.T) {
 		e.Router.GET("/.well-known/webfinger", ok)
 		e.Router.GET("/api/other", ok)
 	}
-	for _, url := range []string{"/ap/actor", "/.well-known/webfinger"} {
-		(&tests.ApiScenario{Name: "off hides " + url, Method: http.MethodGet, URL: url, TestAppFactory: gateApp(false),
-			BeforeTestFunc: prep, ExpectedStatus: 404, ExpectedContent: []string{"not enabled"}}).Test(t)
-		(&tests.ApiScenario{Name: "on serves " + url, Method: http.MethodGet, URL: url, TestAppFactory: gateApp(true),
-			BeforeTestFunc: prep, ExpectedStatus: 200, ExpectedContent: []string{"reached"}}).Test(t)
+	scenario := func(name, url string, enabled bool, status int, content string) {
+		(&tests.ApiScenario{
+			Name:            name,
+			Method:          http.MethodGet,
+			URL:             url,
+			TestAppFactory:  gateApp(enabled),
+			BeforeTestFunc:  prep,
+			ExpectedStatus:  status,
+			ExpectedContent: []string{content},
+		}).Test(t)
 	}
-	(&tests.ApiScenario{Name: "other routes are untouched", Method: http.MethodGet, URL: "/api/other", TestAppFactory: gateApp(false),
-		BeforeTestFunc: prep, ExpectedStatus: 200, ExpectedContent: []string{"reached"}}).Test(t)
+	for _, url := range []string{"/ap/actor", "/.well-known/webfinger"} {
+		scenario("off hides "+url, url, false, 404, "not enabled")
+		scenario("on serves "+url, url, true, 200, "reached")
+	}
+	scenario("other routes are untouched", "/api/other", false, 200, "reached")
 }
