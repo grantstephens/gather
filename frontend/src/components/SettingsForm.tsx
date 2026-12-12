@@ -37,7 +37,7 @@ export function SettingsForm() {
     instance_description: '',
     favicon: null,
     anonymous_submissions_enabled: true,
-    moderation_enabled: false,
+    moderation_enabled: true,
     week_start: 'sunday',
     full_height_images_enabled: false,
     custom_css: '',
@@ -70,7 +70,7 @@ export function SettingsForm() {
           instance_description: record.instance_description || '',
           favicon: null,
           anonymous_submissions_enabled: record.anonymous_submissions_enabled ?? true,
-          moderation_enabled: record.moderation_enabled ?? false,
+          moderation_enabled: record.moderation_enabled ?? true,
           week_start: record.week_start || 'sunday',
           full_height_images_enabled: record.full_height_images_enabled ?? false,
           custom_css: record.custom_css || '',
@@ -142,7 +142,7 @@ export function SettingsForm() {
         instance_description: settings.instance_description || '',
         favicon: null,
         anonymous_submissions_enabled: settings.anonymous_submissions_enabled ?? true,
-        moderation_enabled: settings.moderation_enabled ?? false,
+        moderation_enabled: settings.moderation_enabled ?? true,
         week_start: settings.week_start || 'sunday',
         full_height_images_enabled: settings.full_height_images_enabled ?? false,
         custom_css: settings.custom_css || '',
@@ -310,6 +310,7 @@ export function SettingsForm() {
               />
               Enable anonymous event submissions
             </label>
+            <small class="field-hint">When off, only logged-in users can submit events.</small>
           </div>
 
           <div class="form-group">
@@ -322,6 +323,7 @@ export function SettingsForm() {
               />
               Enable moderation of new events
             </label>
+            <small class="field-hint">New submissions from anyone but editors and admins wait for approval. When off, they are published straight away.</small>
           </div>
 
           <div class="form-group">

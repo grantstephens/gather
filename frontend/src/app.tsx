@@ -229,7 +229,7 @@ export function App() {
           <Router>
             <Home path="/" weekStartsOn={settings?.week_start || 'sunday'} showPicks={settingsLoaded && !picksHidden} />
             <Event path="/event/:id" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
-            <Submit path="/submit" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
+            <Submit path="/submit" fullHeightDefault={settings?.full_height_images_enabled ?? false} anonymousEnabled={settings?.anonymous_submissions_enabled ?? true} moderationEnabled={settings?.moderation_enabled ?? true} />
             <Tag path="/tag/:name" />
             <Place path="/place/:id" />
             <Login path="/login" />
@@ -238,7 +238,7 @@ export function App() {
             <Search path="/search" />
             {picksHidden ? <NotFound path="/picks" /> : <Picks path="/picks" />}
             {picksHidden ? <NotFound path="/picks/:slug" /> : <PicksPost path="/picks/:slug" />}
-            <Submitted path="/submitted" />
+            <Submitted path="/submitted" moderationEnabled={settings?.moderation_enabled ?? true} />
             <NewsletterConfirm path="/newsletter/confirm" />
             <NewsletterUnsubscribe path="/newsletter/unsubscribe" />
             <NotFound default />
