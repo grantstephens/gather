@@ -11,15 +11,16 @@ import { SkeletonEventDetailPage } from '../components/Skeleton'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { usePageTitle } from '../lib/title'
 import leafletCss from 'leaflet/dist/leaflet.css?inline'
+import { isFullHeight } from '../lib/imageDisplay'
 import './Event.css'
 
 interface Props {
   path?: string
   id?: string
-  fullHeightImage?: boolean
+  fullHeightDefault?: boolean
 }
 
-export function Event({ id, fullHeightImage = false }: Props) {
+export function Event({ id, fullHeightDefault = false }: Props) {
   const [event, setEvent] = useState<EventType | null>(null)
   const [loading, setLoading] = useState(true)
   usePageTitle(event?.title ?? '')
@@ -198,6 +199,7 @@ export function Event({ id, fullHeightImage = false }: Props) {
   const startDate = new Date(event.start_datetime)
   const endDate = event.end_datetime ? new Date(event.end_datetime) : null
   // Full-height images use width-only thumbs so the image isn't cropped.
+  const fullHeightImage = isFullHeight(event.image_display, fullHeightDefault)
   const imageUrl = getImageUrl(event, fullHeightImage ? '800x0' : '800x600')
   const imageUrl400 = getImageUrl(event, fullHeightImage ? '400x0' : '400x300')
 

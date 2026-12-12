@@ -29,19 +29,18 @@ func init() {
 		if err != nil {
 			return err
 		}
+		if events.Fields.GetByName("image_display") == nil {
+			// Empty means "use the site default".
+			events.Fields.Add(&core.SelectField{Name: "image_display", Values: []string{"cropped", "full"}, MaxSelect: 1})
+		}
 		field, ok := events.Fields.GetByName("image").(*core.FileField)
 		if !ok {
-			return nil
+			return app.Save(events)
 		}
-		changed := false
 		for _, t := range fullHeightImageThumbs {
 			if !slices.Contains(field.Thumbs, t) {
 				field.Thumbs = append(field.Thumbs, t)
-				changed = true
 			}
-		}
-		if !changed {
-			return nil
 		}
 		return app.Save(events)
 	}, func(app core.App) error {
@@ -60,16 +59,14 @@ func init() {
 		if err != nil {
 			return err
 		}
+		events.Fields.RemoveByName("image_display")
 		field, ok := events.Fields.GetByName("image").(*core.FileField)
 		if !ok {
-			return nil
+			return app.Save(events)
 		}
 		kept := slices.DeleteFunc(slices.Clone(field.Thumbs), func(t string) bool {
 			return slices.Contains(fullHeightImageThumbs, t)
 		})
-		if len(kept) == len(field.Thumbs) {
-			return nil
-		}
 		field.Thumbs = kept
 		return app.Save(events)
 	})

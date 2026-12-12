@@ -338,8 +338,9 @@ export function SettingsForm() {
                 onChange={(e) => setFormData({ ...formData, show_full_height_event_images: (e.target as HTMLInputElement).checked })}
                 disabled={saving}
               />
-              Show full-height event images on event pages
+              Show full-height event images on event pages by default
             </label>
+            <small class="field-hint">Each event can override this when it is edited.</small>
           </div>
         </section>
 

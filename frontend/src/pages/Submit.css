@@ -119,11 +119,6 @@
   height: auto;
 }
 
-.image-crop-note {
-  display: block;
-  margin-top: var(--space-2);
-}
-
 .image-remove {
   position: absolute;
   top: var(--space-2);

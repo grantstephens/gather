@@ -14,6 +14,7 @@ export interface Event {
   online_locations?: string[]
   tags?: string[]
   image?: string
+  image_display?: '' | 'cropped' | 'full'
   collectionId?: string
   base_event_id?: string
   author?: string
