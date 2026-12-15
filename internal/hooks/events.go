@@ -11,6 +11,9 @@ import (
 // queueRelay sends the event in the Event shape to relay followers (Mobilizon) and to
 // followers of the event's place and town actors.
 func queueRelay(app core.App, baseURL string, event *core.Record, activityType string) {
+	if !activitypub.Enabled(app) {
+		return
+	}
 	go func() {
 		if err := activitypub.QueueRelayEvent(app, baseURL, event, activityType); err != nil {
 			app.Logger().Error("ap-relay: failed to queue "+activityType, "event_id", event.Id, "error", err)
@@ -28,6 +31,9 @@ func queueRelay(app core.App, baseURL string, event *core.Record, activityType s
 
 // publishToFollowers posts the event now if its post time has arrived.
 func publishToFollowers(app core.App, baseURL string, ev *core.Record) {
+	if !activitypub.Enabled(app) {
+		return
+	}
 	go func() {
 		if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), time.Local); err != nil {
 			app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
@@ -38,6 +44,9 @@ func publishToFollowers(app core.App, baseURL string, ev *core.Record) {
 // updateFollowers sends an Update when followers have the post, and otherwise
 // lets the edit ride along with the not-yet-sent Create.
 func updateFollowers(app core.App, baseURL string, ev *core.Record) {
+	if !activitypub.Enabled(app) {
+		return
+	}
 	go func() {
 		if !activitypub.IsPosted(app, ev.Id) {
 			if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), time.Local); err != nil {
@@ -53,6 +62,9 @@ func updateFollowers(app core.App, baseURL string, ev *core.Record) {
 
 // deleteFromFollowers sends a Delete only if followers have the post.
 func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMarker bool) {
+	if !activitypub.Enabled(app) {
+		return
+	}
 	go func() {
 		if !activitypub.IsPosted(app, ev.Id) && ev.GetDateTime("ap_posted_at").IsZero() {
 			return

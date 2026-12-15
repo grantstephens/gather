@@ -28,6 +28,7 @@ func relayFixture(t *testing.T) *tests.TestApp {
 	settings, _ := app.FindCollectionByNameOrId("settings")
 	s := core.NewRecord(settings)
 	s.Set("instance_name", "Test")
+	s.Set("ap_enabled", true)
 	if err := app.Save(s); err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +230,7 @@ func apFixture(t *testing.T, lead int) *tests.TestApp {
 	settings, _ := app.FindCollectionByNameOrId("settings")
 	s := core.NewRecord(settings)
 	s.Set("instance_name", "Test")
+	s.Set("ap_enabled", true)
 	s.Set("ap_event_lead_days", lead)
 	if err := app.Save(s); err != nil {
 		t.Fatal(err)
@@ -370,5 +372,21 @@ func TestEventHooks_UnpublishingAnUnpostedEventIsSilent(t *testing.T) {
 	}
 	if got := queuedTypes(t, app); len(got) != 0 {
 		t.Errorf("followers never saw it, so no Delete: queued %v", got)
+	}
+}
+
+func TestEventHooks_NothingQueuedWhenFederationIsOff(t *testing.T) {
+	app := relayFixture(t)
+	defer app.Cleanup()
+	s, _ := app.FindFirstRecordByFilter("settings", "id != ''")
+	s.Set("ap_enabled", false)
+	if err := app.Save(s); err != nil {
+		t.Fatal(err)
+	}
+
+	saveEvent(t, app, "published")
+
+	if got := queuedTypes(t, app); len(got) != 0 {
+		t.Errorf("federation is off, but queued %v", got)
 	}
 }

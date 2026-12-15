@@ -114,12 +114,11 @@ interface Event {
   online_locations?: object;     // Virtual event details
   tags?: string[];               // Array of tag IDs
   image?: File;                  // Max 5MB, auto-converted to WebP
+  image_display?: '' | 'cropped' | 'full'; // Event page image: '' uses the site default (Admin > Settings > full-height images), 'cropped' a wide strip, 'full' the whole image
   author?: string;               // User ID (auto-set if authenticated)
   author_email?: string;         // Required for anonymous submissions
   status: 'draft' | 'pending' | 'published' | 'cancelled';
   recurrence_rule?: string;      // RRULE format (RFC 5545)
-  ap_id?: string;                // ActivityPub ID (auto-generated)
-  parent_event?: string;         // For recurring event instances
   created: string;               // Auto-generated timestamp
   updated: string;               // Auto-generated timestamp
 }
@@ -145,7 +144,8 @@ Authorization: Bearer {token}  # Optional for anonymous
 | `tags` | string[] | No | Array of tag IDs |
 | `image` | File | No | Max 5MB, JPEG/PNG/WebP/GIF |
 | `author_email` | string | Conditional | Required if not authenticated |
-| `status` | string | No | `published` (auth users) or `pending` (anonymous) |
+| `status` | string | No | What you ask for. With moderation on (the default), anyone but editors and admins ends up `pending` whatever they send (`draft` is kept). With moderation off, their events are saved as `published` |
+| `image_display` | string | No | `cropped` or `full`; empty uses the site default |
 | `recurrence_rule` | string | No | iCalendar RRULE format |
 
 **Example Request:**
@@ -564,7 +564,7 @@ For additional protection at the network level, you can also configure rate limi
 
 ### 1. Use Authenticated Requests When Possible
 
-Authenticated users can publish events immediately, while anonymous submissions require moderation.
+Editors and admins publish events immediately. Everyone else's submissions are held for review while **Enable moderation of new events** is on (the default); turn it off in Admin > Settings and they are published straight away. If **Enable anonymous event submissions** is off, an unauthenticated create is rejected with `403`.
 
 ```bash
 # Login once, reuse token
@@ -843,7 +843,7 @@ Other URLs: `GET /.well-known/webfinger?resource=acct:{handle}@host`, and `GET /
 
 Inbox requests must carry a valid HTTP Signature (draft-cavage, `rsa-sha256`); the signing key is fetched from the sender's actor, PKCS#1 and PKIX public keys are both accepted, and the `host` header is checked against the request's `Host`.
 
-`ap_enabled` in settings currently controls only the weekly picks announcement. Routes and event delivery do not check it.
+`ap_enabled` (Admin > Settings > Advanced > Enable ActivityPub federation) switches all of this on and off. While it is off, every `/ap/...` route and `/.well-known/webfinger` answer `404`, the delivery worker, the event-post schedule and the picks announcement do nothing, and event hooks queue no activities. Anything already in the delivery queue waits until it is turned back on. A fresh install has it on.
 
 ### Who gets what
 
@@ -920,6 +920,10 @@ For issues, questions, or feature requests:
 ## Changelog
 
 ### Unreleased
+- `ap_enabled` now gates every ActivityPub route, job and event hook (it used to gate only the picks announcement). Instances that already had ActivityPub keys are switched on by migration
+- Anonymous submissions and moderation settings are enforced: anonymous event creates return `403` when off, and with moderation off non-staff submissions are published
+- New event field `image_display` (`cropped` / `full`, empty = site default). Removed the unused `ap_id`, `edit_token` and `parent_event` event fields
+- Settings flags renamed to `*_enabled` (`anonymous_submissions_enabled`, `moderation_enabled`, `full_height_images_enabled`, `weekend_picks_enabled`); `monday_as_start_of_week` is now `week_start`
 - Mobilizon federation: `Event` objects at `/ap/events/{id}`, relay actor `relay@host`, lazily-created venue and town `Group` actors, `TZ` used for event times
 - Fix: inbox signature verification now accepts PKCS#1 public keys and checks the `host` header against the request `Host`
 

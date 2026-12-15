@@ -40,7 +40,7 @@ func Register(app core.App, baseURL string) {
 	// Post events to Fediverse followers N days before they happen (settings.ap_event_lead_days).
 	// Posting is stamped on the event, so a tick can never post one twice.
 	addJob("ap-event-schedule", "*/15 * * * *", func() {
-		if baseURL == "" {
+		if baseURL == "" || !activitypub.Enabled(app) {
 			return
 		}
 		if _, err := activitypub.PostDueEvents(app, baseURL, time.Now(), time.Local); err != nil {
@@ -53,8 +53,7 @@ func Register(app core.App, baseURL string) {
 		if baseURL == "" {
 			return
 		}
-		settings, err := app.FindFirstRecordByFilter("settings", "id != ''")
-		if err != nil || !settings.GetBool("ap_enabled") {
+		if !activitypub.Enabled(app) {
 			return
 		}
 
