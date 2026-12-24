@@ -87,6 +87,12 @@ func ListUpcomingExpanded(app core.App, from time.Time, extra string, params dbx
 	offset := min((page-1)*pageSize, total)
 	all = all[offset:min(offset+pageSize, total)]
 
+	records := make([]*core.Record, len(all))
+	for i, o := range all {
+		records[i] = o.Record
+	}
+	expandRelations(app, records)
+
 	events := make([]ExpandedEvent, len(all))
 	for i, o := range all {
 		if o.Record.GetString("recurrence_rule") == "" {
