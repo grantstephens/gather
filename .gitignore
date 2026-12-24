@@ -17,6 +17,7 @@ pb_data/
 
 # Binary
 gather
+*.test
 
 # Worktrees
 .worktrees/
