@@ -77,10 +77,11 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 
 	now := time.Now()
 	browse := HomeBrowse{Newsletter: NewsletterOffered(app, baseURL)}
-	for _, p := range ActivePlaces(app, now) {
+	places, tags := activePlacesAndTags(app, upcomingEvents(app, now))
+	for _, p := range places {
 		browse.Places = append(browse.Places, Link{Text: p.GetString("name"), URL: baseURL + "/place/" + PlaceRef(p)})
 	}
-	for _, t := range ActiveTags(app, now) {
+	for _, t := range tags {
 		browse.Tags = append(browse.Tags, Link{Text: humanizeTag(t.GetString("name")), URL: tagURL(baseURL, t.GetString("name"))})
 	}
 	var picks []*core.Record

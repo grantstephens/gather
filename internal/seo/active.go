@@ -24,44 +24,34 @@ func AllRecords(app core.App, collection, filter, sort string, params ...dbx.Par
 	}
 }
 
-func upcomingIDs(app core.App, now time.Time) (places, tags map[string]bool) {
-	places, tags = map[string]bool{}, map[string]bool{}
+// upcomingEvents are the published events that have not started yet.
+func upcomingEvents(app core.App, now time.Time) []*core.Record {
 	evs, _ := AllRecords(app, "events",
 		"status = 'published' && start_datetime >= {:now}", "",
 		dbx.Params{"now": now.UTC().Format("2006-01-02 15:04:05")})
-	for _, ev := range evs {
-		if p := ev.GetString("place"); p != "" {
-			places[p] = true
-		}
+	return evs
+}
+
+// activePlacesAndTags are the approved places and tags used by at least one of
+// the upcoming events, which are exactly those whose page exists (others 404).
+func activePlacesAndTags(app core.App, upcoming []*core.Record) (places, tags []*core.Record) {
+	placeIDs, tagIDs := map[string]bool{}, map[string]bool{}
+	for _, ev := range upcoming {
+		placeIDs[ev.GetString("place")] = true
 		for _, t := range ev.GetStringSlice("tags") {
-			tags[t] = true
+			tagIDs[t] = true
 		}
 	}
-	return places, tags
+	return approvedIn(app, "places", placeIDs), approvedIn(app, "tags", tagIDs)
 }
 
-// ActivePlaces are approved places with at least one upcoming published event —
-// exactly the places whose page exists (others 404).
-func ActivePlaces(app core.App, now time.Time) []*core.Record {
-	active, _ := upcomingIDs(app, now)
-	places, _ := AllRecords(app, "places", "status = 'approved'", "name")
+// approvedIn returns the approved records of collection whose id is in ids, by name.
+func approvedIn(app core.App, collection string, ids map[string]bool) []*core.Record {
+	all, _ := AllRecords(app, collection, "status = 'approved'", "name")
 	var out []*core.Record
-	for _, p := range places {
-		if active[p.Id] {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// ActiveTags are approved tags with at least one upcoming published event.
-func ActiveTags(app core.App, now time.Time) []*core.Record {
-	_, active := upcomingIDs(app, now)
-	tags, _ := AllRecords(app, "tags", "status = 'approved'", "name")
-	var out []*core.Record
-	for _, t := range tags {
-		if active[t.Id] {
-			out = append(out, t)
+	for _, r := range all {
+		if ids[r.Id] {
+			out = append(out, r)
 		}
 	}
 	return out

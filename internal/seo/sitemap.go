@@ -31,7 +31,12 @@ func GenerateSitemap(app core.App, baseURL string) ([]byte, error) {
 	}
 
 	var entries []SitemapEntry
+	var upcoming []*core.Record // a subset of events, so no second query
+	nowSecond := now.Truncate(time.Second)
 	for _, ev := range events {
+		if !ev.GetDateTime("start_datetime").Time().Before(nowSecond) {
+			upcoming = append(upcoming, ev)
+		}
 		if EventLifecycle(ev, now) == Retired {
 			continue
 		}
@@ -46,10 +51,11 @@ func GenerateSitemap(app core.App, baseURL string) ([]byte, error) {
 	for _, pg := range pages {
 		entries = append(entries, SitemapEntry{URL: fmt.Sprintf("%s/%s", baseURL, pg.GetString("slug")), LastMod: lastMod(pg)})
 	}
-	for _, tag := range ActiveTags(app, now) {
+	places, tags := activePlacesAndTags(app, upcoming)
+	for _, tag := range tags {
 		entries = append(entries, SitemapEntry{URL: tagURL(baseURL, tag.GetString("name")), LastMod: lastMod(tag)})
 	}
-	for _, place := range ActivePlaces(app, now) {
+	for _, place := range places {
 		entries = append(entries, SitemapEntry{URL: fmt.Sprintf("%s/place/%s", baseURL, PlaceRef(place)), LastMod: lastMod(place)})
 	}
 
