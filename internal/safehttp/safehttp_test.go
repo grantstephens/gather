@@ -29,6 +29,9 @@ func TestPublic(t *testing.T) {
 		"fc00::1":            false,
 		"::ffff:127.0.0.1":   false,
 		"64:ff9b::a00:1":     false, // NAT64 for 10.0.0.1
+		"64:ff9b:1::a00:1":   false, // local-use NAT64
+		"::%lo":              false, // zoned: connects to loopback
+		"64:ff9b::a00:1%x":   false,
 	} {
 		if got := public(netip.MustParseAddr(addr)); got != want {
 			t.Errorf("public(%s) = %v, want %v", addr, got, want)

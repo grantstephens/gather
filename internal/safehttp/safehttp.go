@@ -46,13 +46,20 @@ var (
 	sharedSpace = netip.MustParsePrefix("100.64.0.0/10")
 	// IPv6 addresses that a NAT64 gateway turns into the IPv4 one they end with
 	nat64 = netip.MustParsePrefix("64:ff9b::/96")
+	// NAT64 prefixes a network chooses for itself (RFC 8215)
+	localNAT64 = netip.MustParsePrefix("64:ff9b:1::/48")
 )
 
 func public(ip netip.Addr) bool {
+	// A public address never needs a zone, and a zoned one matches no prefix:
+	// "::%lo" reads as global unicast but connects to loopback.
+	if ip.Zone() != "" {
+		return false
+	}
 	ip = ip.Unmap()
 	if nat64.Contains(ip) {
 		b := ip.As16()
 		ip = netip.AddrFrom4([4]byte(b[12:]))
 	}
-	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !thisNetwork.Contains(ip) && !sharedSpace.Contains(ip)
+	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !thisNetwork.Contains(ip) && !sharedSpace.Contains(ip) && !localNAT64.Contains(ip)
 }
