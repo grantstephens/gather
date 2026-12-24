@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 	dbx "github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -89,7 +90,7 @@ func GetOutbox(app core.App, baseURL string, page int) ([]byte, error) {
 
 	items := make([]any, 0, len(events))
 	for _, event := range events {
-		note := eventToNote(event, baseURL)
+		note := eventToNote(event, baseURL, tz.Of(app))
 		activity := Activity{
 			Context: "https://www.w3.org/ns/activitystreams",
 			Type:    "Create",
@@ -118,7 +119,7 @@ func GetOutbox(app core.App, baseURL string, page int) ([]byte, error) {
 	return json.MarshalIndent(result, "", "  ")
 }
 
-func eventToNote(event *core.Record, baseURL string) Note {
+func eventToNote(event *core.Record, baseURL string, loc *time.Location) Note {
 	startTime := event.GetDateTime("start_datetime").Time()
 
 	title := html.EscapeString(event.GetString("title"))
@@ -131,7 +132,7 @@ func eventToNote(event *core.Record, baseURL string) Note {
 
 	dateStr := ""
 	if !startTime.IsZero() {
-		dateStr = startTime.Local().Format("Monday, January 2, 2006 at 3:04 PM MST")
+		dateStr = startTime.In(loc).Format("Monday, January 2, 2006 at 3:04 PM MST")
 	}
 
 	urlPath := event.GetString("slug")
@@ -191,8 +192,8 @@ func eventToNote(event *core.Record, baseURL string) Note {
 	return note
 }
 
-func CreateActivityForEvent(event *core.Record, baseURL string, activityType string) Activity {
-	note := eventToNote(event, baseURL)
+func CreateActivityForEvent(event *core.Record, baseURL string, activityType string, loc *time.Location) Activity {
+	note := eventToNote(event, baseURL, loc)
 
 	return Activity{
 		Context: "https://www.w3.org/ns/activitystreams",

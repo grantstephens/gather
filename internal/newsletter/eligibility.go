@@ -4,6 +4,8 @@ import (
 	"sort"
 	"time"
 
+	"gather/internal/tz"
+
 	"gather/internal/seo"
 
 	"github.com/pocketbase/dbx"
@@ -78,7 +80,7 @@ func upcomingEvents(app core.App, pick *core.Record, now time.Time) ([]*core.Rec
 		if ev.GetString("status") != "published" {
 			continue
 		}
-		if seo.EventLifecycle(ev, now) != seo.Upcoming {
+		if seo.EventLifecycle(ev, now, tz.Of(app)) != seo.Upcoming {
 			continue
 		}
 		out = append(out, ev)

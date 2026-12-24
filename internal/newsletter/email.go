@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 
+	"gather/internal/tz"
+
 	"gather/internal/recurrence"
 	"gather/internal/seo"
 
@@ -26,6 +28,7 @@ type Campaign struct {
 	Footer           string
 	UnsubscribeToken string
 	Now              time.Time
+	Loc              *time.Location // zone event times are shown in
 	PlaceName        func(*core.Record) string
 	ThumbURL         func(*core.Record) string
 }
@@ -34,6 +37,7 @@ type Campaign struct {
 func NewCampaign(app core.App, pick *core.Record, events []*core.Record, baseURL string, now time.Time, unsubToken string) Campaign {
 	places := map[string]string{}
 	return Campaign{
+		Loc:              tz.Of(app),
 		Pick:             pick,
 		Events:           events,
 		SiteName:         siteName(app),
@@ -108,20 +112,20 @@ func eventLink(c Campaign, ev *core.Record, campaign string) string {
 }
 
 // eventWhen shows the next occurrence for recurring events, not the series' first date.
-func eventWhen(ev *core.Record, now time.Time) string {
+func eventWhen(ev *core.Record, now time.Time, loc *time.Location) string {
 	start := ev.GetDateTime("start_datetime").Time()
 	if rule := ev.GetString("recurrence_rule"); rule != "" && !start.IsZero() {
-		if times, err := recurrence.Expand(rule, start, now, now.AddDate(0, 0, 90)); err == nil {
+		if times, err := recurrence.Expand(rule, start, now, now.AddDate(0, 0, 90), loc); err == nil {
 			times = recurrence.FilterExceptions(times, ev.GetString("recurrence_exceptions"))
 			if len(times) > 0 {
-				return seo.LongDateTime(times[0])
+				return seo.LongDateTime(times[0], loc)
 			}
 		}
 	}
 	if start.IsZero() {
 		return ""
 	}
-	return seo.LongDateTime(start)
+	return seo.LongDateTime(start, loc)
 }
 
 // RenderCampaign builds the subject, HTML and plain-text bodies and the
@@ -147,7 +151,7 @@ func RenderCampaign(c Campaign) (subject, htmlBody, textBody string, headers map
 	var textEvents strings.Builder
 	for _, ev := range c.Events {
 		link := eventLink(c, ev, slug)
-		when := eventWhen(ev, c.Now)
+		when := eventWhen(ev, c.Now, c.Loc)
 		place := ""
 		if c.PlaceName != nil {
 			place = oneLine(c.PlaceName(ev))

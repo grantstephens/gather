@@ -6,6 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"gather/internal/tz"
+
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -75,7 +77,7 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		return nil, err
 	}
 
-	zone := feedZone()
+	zone := feedZone(tz.Of(app))
 	var body strings.Builder
 	var earliest time.Time
 	for _, event := range events {
@@ -116,7 +118,7 @@ func GenerateSingleEvent(app core.App, baseURL string, eventID string) ([]byte, 
 		}
 	}
 
-	zone := feedZone()
+	zone := feedZone(tz.Of(app))
 	var body strings.Builder
 	usesZone := writeEvent(&body, event, baseURL, zone)
 

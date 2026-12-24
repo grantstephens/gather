@@ -15,6 +15,7 @@ import (
 
 	"gather/internal/recurrence"
 	"gather/internal/textutil"
+	"gather/internal/tz"
 )
 
 const defaultTimezone = "Europe/London"
@@ -117,8 +118,12 @@ var eventContext = []any{
 	},
 }
 
-// instanceTimezone is the zone events happen in: the TZ env var, else Europe/London.
-func instanceTimezone() *time.Location {
+// instanceTimezone is the zone events happen in: the app's zone, else the TZ env
+// var, else Europe/London.
+func instanceTimezone(app core.App) *time.Location {
+	if loc, ok := tz.Lookup(app); ok {
+		return loc
+	}
 	if name := os.Getenv("TZ"); name != "" {
 		if loc, err := time.LoadLocation(name); err == nil {
 			return loc
@@ -154,7 +159,7 @@ func eventToAPEventAs(app core.App, event *core.Record, baseURL string, owner *S
 		objectID = ownerID + "/events/" + event.Id
 		followers = ownerID + "/followers"
 	}
-	loc := instanceTimezone()
+	loc := instanceTimezone(app)
 	pageURL := eventURL(event, baseURL)
 
 	content := textutil.StripBoilerplate(event.GetString("description"))

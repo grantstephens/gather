@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -43,7 +44,7 @@ func GeneratePlaceHTML(app core.App, placeID, baseURL string) ([]byte, error) {
 		return nil, fmt.Errorf("no upcoming events for place")
 	}
 	title := placePageTitle(placeName, city, instanceName)
-	description := placeIntro(placeName, address, len(events), events[0].Start)
+	description := placeIntro(placeName, address, len(events), events[0].Start, tz.Of(app))
 
 	items := make([]placeEvent, 0, len(events))
 	for _, o := range events {
@@ -54,7 +55,7 @@ func GeneratePlaceHTML(app core.App, placeID, baseURL string) ([]byte, error) {
 		}
 		dateStr := ""
 		if t := o.Start; !t.IsZero() {
-			dateStr = t.Local().Format("Monday 2 January, 3:04 PM MST")
+			dateStr = t.In(tz.Of(app)).Format("Monday 2 January, 3:04 PM MST")
 		}
 		items = append(items, placeEvent{
 			Title:     ev.GetString("title"),
@@ -77,7 +78,7 @@ func placePageTitle(name, city, instanceName string) string {
 }
 
 // placeIntro is the meta description and opening paragraph of a place page.
-func placeIntro(name, address string, n int, next time.Time) string {
+func placeIntro(name, address string, n int, next time.Time, loc *time.Location) string {
 	noun := "events"
 	if n == 1 {
 		noun = "event"
@@ -88,7 +89,7 @@ func placeIntro(name, address string, n int, next time.Time) string {
 	}
 	out := fmt.Sprintf("%d upcoming %s at %s.", n, noun, where)
 	if !next.IsZero() {
-		out += " Next: " + shortDate(next) + "."
+		out += " Next: " + shortDate(next, loc) + "."
 	}
 	return out
 }

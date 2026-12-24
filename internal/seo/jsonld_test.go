@@ -43,7 +43,7 @@ func TestFormatDateTime(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			time.Local = tt.local
-			if got := formatDateTime(tt.datetime); got != tt.want {
+			if got := formatDateTime(tt.datetime, time.Local); got != tt.want {
 				t.Errorf("formatDateTime() = %v, want %v", got, tt.want)
 			}
 		})

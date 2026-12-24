@@ -5,8 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"gather/internal/recurrence"
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/recurrence"
 )
 
 type RSS struct {

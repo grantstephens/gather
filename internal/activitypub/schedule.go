@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -79,7 +80,7 @@ func AnnounceEvent(app core.App, baseURL string, ev *core.Record, now time.Time)
 	if err != nil || !ok {
 		return false, err
 	}
-	if err := QueueDeliveryToFollowers(app, CreateActivityForEvent(ev, baseURL, "Create")); err != nil {
+	if err := QueueDeliveryToFollowers(app, CreateActivityForEvent(ev, baseURL, "Create", tz.Of(app))); err != nil {
 		return true, err
 	}
 	return true, nil
@@ -87,7 +88,7 @@ func AnnounceEvent(app core.App, baseURL string, ev *core.Record, now time.Time)
 
 // nextStart is the date the post timing is based on: the next occurrence for a
 // recurring event, otherwise the start. The zero time means "nothing upcoming".
-func nextStart(ev *core.Record, now time.Time, leadDays int) time.Time {
+func nextStart(ev *core.Record, now time.Time, leadDays int, loc *time.Location) time.Time {
 	start := ev.GetDateTime("start_datetime").Time()
 	rule := ev.GetString("recurrence_rule")
 	if rule == "" {
@@ -96,7 +97,7 @@ func nextStart(ev *core.Record, now time.Time, leadDays int) time.Time {
 		}
 		return start
 	}
-	times, err := recurrence.Expand(rule, start, now, now.AddDate(0, 0, leadDays+2))
+	times, err := recurrence.Expand(rule, start, now, now.AddDate(0, 0, leadDays+2), loc)
 	if err != nil {
 		return time.Time{}
 	}
@@ -123,7 +124,7 @@ func PostDueEvents(app core.App, baseURL string, now time.Time, loc *time.Locati
 	}
 	posted := 0
 	for _, ev := range events {
-		start := nextStart(ev, now, lead)
+		start := nextStart(ev, now, lead, loc)
 		if start.IsZero() || !DueNow(start, lead, now, loc) {
 			continue
 		}
@@ -149,7 +150,7 @@ func PostDueEvents(app core.App, baseURL string, now time.Time, loc *time.Locati
 func PublishEvent(app core.App, baseURL string, ev *core.Record, now time.Time, loc *time.Location) (bool, error) {
 	lead := EventLeadDays(app)
 	if lead > 0 {
-		start := nextStart(ev, now, lead)
+		start := nextStart(ev, now, lead, loc)
 		if start.IsZero() || !DueNow(start, lead, now, loc) {
 			return false, nil
 		}

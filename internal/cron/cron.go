@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"gather/internal/activitypub"
+	"gather/internal/tz"
 	dbx "github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -43,7 +44,7 @@ func Register(app core.App, baseURL string) {
 		if baseURL == "" || !activitypub.Enabled(app) {
 			return
 		}
-		if _, err := activitypub.PostDueEvents(app, baseURL, time.Now(), time.Local); err != nil {
+		if _, err := activitypub.PostDueEvents(app, baseURL, time.Now(), tz.Of(app)); err != nil {
 			app.Logger().Error("ap-event-schedule: failed", "error", err)
 		}
 	})
@@ -57,7 +58,7 @@ func Register(app core.App, baseURL string) {
 			return
 		}
 
-		now := time.Now()
+		now := time.Now().In(tz.Of(app))
 		// Upcoming Saturday (days until Saturday from Mon=5, Tue=4)
 		daysUntilSat := (6 - int(now.Weekday()) + 7) % 7
 		saturday := now.AddDate(0, 0, daysUntilSat)

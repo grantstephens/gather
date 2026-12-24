@@ -14,15 +14,15 @@ const MaxHorizon = 365 * 24 * time.Hour
 // Expand returns all occurrence start times for the given RRULE within [rangeStart, rangeEnd).
 // For rules without UNTIL or COUNT, expansion is capped at 1 year from dtstart.
 //
-// Rules are expanded in local time (time.Local, set from the TZ env var), so
+// Rules are expanded in loc, the zone the events happen in, so
 // BYDAY/BYSETPOS match the calendar day people see and wall-clock times stay
-// fixed across DST changes. Returned times are in time.Local.
-func Expand(rule string, dtstart time.Time, rangeStart time.Time, rangeEnd time.Time) ([]time.Time, error) {
+// fixed across DST changes. Returned times are in loc.
+func Expand(rule string, dtstart time.Time, rangeStart time.Time, rangeEnd time.Time, loc *time.Location) ([]time.Time, error) {
 	opt, err := rrule.StrToROption(rule)
 	if err != nil {
 		return nil, fmt.Errorf("invalid RRULE %q: %w", rule, err)
 	}
-	opt.Dtstart = dtstart.In(time.Local)
+	opt.Dtstart = dtstart.In(loc)
 
 	r, err := rrule.NewRRule(*opt)
 	if err != nil {

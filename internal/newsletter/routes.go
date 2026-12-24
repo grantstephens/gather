@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"time"
 
+	"gather/internal/tz"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/routine"
@@ -100,7 +102,7 @@ func Register(se *core.ServeEvent, baseURL string) {
 			"mail_configured": cfg.MailConfigured,
 			"confirmed":       confirmed,
 			"pending":         pending,
-			"timezone":        time.Local.String(),
+			"timezone":        tz.Of(app).String(),
 			"send_day":        cfg.SendDay,
 			"send_time":       cfg.SendTime,
 		})
@@ -131,7 +133,7 @@ func RegisterCron(app core.App, baseURL string) {
 	if err := app.Cron().Add("newsletter-tick", "* * * * *", func() {
 		// +30s then truncate: a tick landing at 08:59:59.9 still counts as 09:00.
 		at := time.Now().Add(30 * time.Second).Truncate(time.Minute)
-		if _, err := Tick(app, at, time.Local, baseURL); err != nil {
+		if _, err := Tick(app, at, tz.Of(app), baseURL); err != nil {
 			app.Logger().Error("newsletter-tick failed", "error", err)
 		}
 	}); err != nil {

@@ -7,15 +7,14 @@ import (
 	"time"
 )
 
-// feedZone is the zone recurring events are written in: time.Local, which is
+// feedZone is the zone recurring events are written in: the app's zone, which is
 // what recurrence.Expand uses, so the feed and the site agree on dates. It
 // returns nil when that zone is UTC, and recurring events are then written in UTC.
 //
 // time.Local is only named "Local" when TZ is unset, so the zone's IANA name
 // is recovered from /etc/localtime or /etc/timezone when possible. If it
 // can't be, time.Local itself is used and VTIMEZONE carries the rules.
-func feedZone() *time.Location {
-	loc := time.Local
+func feedZone(loc *time.Location) *time.Location {
 	if loc.String() == "Local" {
 		if name := hostZoneName(); name != "" {
 			if l, err := time.LoadLocation(name); err == nil {

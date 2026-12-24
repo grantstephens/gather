@@ -54,17 +54,17 @@ func TestEventLifecycleRecurring(t *testing.T) {
 	now := time.Now()
 	start := now.AddDate(0, 0, -14)
 
-	if got := EventLifecycle(recordWith(t, app, start, "FREQ=WEEKLY;COUNT=500"), now); got != Upcoming {
+	if got := EventLifecycle(recordWith(t, app, start, "FREQ=WEEKLY;COUNT=500"), now, time.Local); got != Upcoming {
 		t.Errorf("open-ended weekly series must stay upcoming, got %v", got)
 	}
-	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, -20), "FREQ=WEEKLY;COUNT=2"), now); got != Retired {
+	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, -20), "FREQ=WEEKLY;COUNT=2"), now, time.Local); got != Retired {
 		t.Errorf("a series whose last date was 13 days ago is retired, got %v", got)
 	}
 	// finished yesterday: judged by its LAST occurrence, not its first date
-	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, -15), "FREQ=WEEKLY;COUNT=3"), now); got != Ended {
+	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, -15), "FREQ=WEEKLY;COUNT=3"), now, time.Local); got != Ended {
 		t.Errorf("series whose last date was yesterday is ended (not retired), got %v", got)
 	}
-	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, 3), ""), now); got != Upcoming {
+	if got := EventLifecycle(recordWith(t, app, now.AddDate(0, 0, 3), ""), now, time.Local); got != Upcoming {
 		t.Errorf("plain future event is upcoming, got %v", got)
 	}
 }

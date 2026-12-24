@@ -884,7 +884,7 @@ func main() {
 			rule := record.GetString("recurrence_rule")
 			exceptions := record.GetString("recurrence_exceptions")
 
-			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1))
+			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1), time.Local)
 			if err != nil || len(occurrences) == 0 {
 				return re.NotFoundError("Occurrence not found", nil)
 			}

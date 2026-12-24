@@ -10,7 +10,7 @@ func TestExpandWeekly(t *testing.T) {
 	rangeStart := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=WEEKLY", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=WEEKLY", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestExpandFortnightly(t *testing.T) {
 	rangeStart := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=WEEKLY;INTERVAL=2", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=WEEKLY;INTERVAL=2", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -51,7 +51,7 @@ func TestExpandMonthlyBySetPos(t *testing.T) {
 	rangeStart := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=MONTHLY;BYDAY=SA;BYSETPOS=3", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=MONTHLY;BYDAY=SA;BYSETPOS=3", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestExpandWithCount(t *testing.T) {
 	rangeStart := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=WEEKLY;COUNT=3", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=WEEKLY;COUNT=3", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestExpandWithUntil(t *testing.T) {
 	rangeStart := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=WEEKLY;UNTIL=20260427T180000Z", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=WEEKLY;UNTIL=20260427T180000Z", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestExpandRespectsMaxHorizon(t *testing.T) {
 	rangeStart := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=DAILY", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=DAILY", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestExpandBeforeStartIsEmpty(t *testing.T) {
 	rangeStart := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	rangeEnd := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 
-	times, err := Expand("FREQ=WEEKLY", start, rangeStart, rangeEnd)
+	times, err := Expand("FREQ=WEEKLY", start, rangeStart, rangeEnd, time.Local)
 	if err != nil {
 		t.Fatalf("Expand failed: %v", err)
 	}

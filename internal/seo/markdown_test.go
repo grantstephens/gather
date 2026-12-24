@@ -88,7 +88,7 @@ func TestRenderMarkdownHTMLWithRewrite(t *testing.T) {
 
 func TestLongDateTimeExported(t *testing.T) {
 	// 19:30 UTC on 10 Oct 2026 is 20:30 in London (BST).
-	got := LongDateTime(time.Date(2026, 10, 10, 19, 30, 0, 0, time.UTC))
+	got := LongDateTime(time.Date(2026, 10, 10, 19, 30, 0, 0, time.UTC), london(t))
 	if got != "Saturday 10 October 2026, 8:30 PM" {
 		t.Errorf("LongDateTime = %q", got)
 	}

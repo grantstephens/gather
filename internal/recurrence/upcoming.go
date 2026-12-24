@@ -7,6 +7,8 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/tz"
 )
 
 // Occurrence is one dated instance of an event record.
@@ -17,11 +19,11 @@ type Occurrence struct {
 
 // Next returns when an event next starts, at or after from. For a series that
 // is its next date that isn't cancelled, looking up to two years ahead.
-func Next(rec *core.Record, from time.Time) (time.Time, bool) {
+func Next(rec *core.Record, from time.Time, loc *time.Location) (time.Time, bool) {
 	from = from.Truncate(time.Second)
 	start := rec.GetDateTime("start_datetime").Time()
 	if rule := rec.GetString("recurrence_rule"); rule != "" && !start.IsZero() {
-		if times, err := Expand(rule, start, from, from.AddDate(2, 0, 0)); err == nil {
+		if times, err := Expand(rule, start, from, from.AddDate(2, 0, 0), loc); err == nil {
 			times = FilterExceptions(times, rec.GetString("recurrence_exceptions"))
 			if len(times) == 0 {
 				return time.Time{}, false
@@ -63,7 +65,7 @@ func Upcoming(app core.App, from time.Time, extra string, params dbx.Params, lim
 		out = append(out, Occurrence{rec, rec.GetDateTime("start_datetime").Time()})
 	}
 	for _, rec := range series {
-		if next, ok := Next(rec, from); ok {
+		if next, ok := Next(rec, from, tz.Of(app)); ok {
 			out = append(out, Occurrence{rec, next})
 		}
 	}

@@ -26,11 +26,11 @@ func TestPlacePageTitle(t *testing.T) {
 
 func TestPlaceIntro(t *testing.T) {
 	next := time.Date(2026, 10, 10, 18, 0, 0, 0, time.UTC)
-	got := placeIntro("Birnam Arts", "Station Rd", 3, next)
+	got := placeIntro("Birnam Arts", "Station Rd", 3, next, time.UTC)
 	if got != "3 upcoming events at Birnam Arts, Station Rd. Next: Sat 10 Oct." {
 		t.Errorf("got %q", got)
 	}
-	if got := placeIntro("Birnam Arts", "", 1, next); got != "1 upcoming event at Birnam Arts. Next: Sat 10 Oct." {
+	if got := placeIntro("Birnam Arts", "", 1, next, time.UTC); got != "1 upcoming event at Birnam Arts. Next: Sat 10 Oct." {
 		t.Errorf("got %q", got)
 	}
 }
