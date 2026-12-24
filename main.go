@@ -31,6 +31,7 @@ import (
 	"gather/internal/recurrence"
 	"gather/internal/rss"
 	"gather/internal/seo"
+	"gather/internal/tz"
 	_ "gather/migrations"
 )
 
