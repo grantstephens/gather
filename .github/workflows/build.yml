@@ -17,6 +17,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+          # A cache key of its own: sharing Lint's, Lint saved first and the
+          # -race build objects were never cached.
+          cache-dependency-path: |
+            go.sum
+            .github/workflows/build.yml
 
       - uses: actions/setup-node@v7
         with:
@@ -39,4 +44,5 @@ jobs:
         run: go build ./...
 
       - name: Run backend tests
-        run: go test -race ./...
+        # modernc.org is SQLite transpiled to Go: very slow to race-check and not our code
+        run: go test -race -gcflags=modernc.org/...=-race=false ./...
