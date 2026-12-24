@@ -3,6 +3,8 @@ package hooks
 import (
 	"time"
 
+	"gather/internal/tz"
+
 	"gather/internal/activitypub"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -35,7 +37,7 @@ func publishToFollowers(app core.App, baseURL string, ev *core.Record) {
 		return
 	}
 	go func() {
-		if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), time.Local); err != nil {
+		if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), tz.Of(app)); err != nil {
 			app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
 		}
 	}()
@@ -49,12 +51,12 @@ func updateFollowers(app core.App, baseURL string, ev *core.Record) {
 	}
 	go func() {
 		if !activitypub.IsPosted(app, ev.Id) {
-			if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), time.Local); err != nil {
+			if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), tz.Of(app)); err != nil {
 				app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
 			}
 			return
 		}
-		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Update")); err != nil {
+		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Update", tz.Of(app))); err != nil {
 			app.Logger().Error("ap: failed to queue Update activity", "event_id", ev.Id, "error", err)
 		}
 	}()
@@ -69,7 +71,7 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 		if !activitypub.IsPosted(app, ev.Id) && ev.GetDateTime("ap_posted_at").IsZero() {
 			return
 		}
-		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Delete")); err != nil {
+		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Delete", tz.Of(app))); err != nil {
 			app.Logger().Error("ap: failed to queue Delete activity", "event_id", ev.Id, "error", err)
 		}
 		if clearMarker {

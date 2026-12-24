@@ -204,11 +204,11 @@ func TestYearlyRules_SingleChangeIsNotYearly(t *testing.T) {
 
 func TestFeedZone_FollowsTimeLocal(t *testing.T) {
 	withLocal(t, "Europe/London")
-	if z := feedZone(); z == nil || z.String() != "Europe/London" {
-		t.Errorf("feedZone() = %v, want Europe/London", z)
+	if z := feedZone(time.Local); z == nil || z.String() != "Europe/London" {
+		t.Errorf("feedZone(time.Local) = %v, want Europe/London", z)
 	}
 	withLocal(t, "UTC")
-	if z := feedZone(); z != nil {
-		t.Errorf("feedZone() = %v, want nil for UTC", z)
+	if z := feedZone(time.Local); z != nil {
+		t.Errorf("feedZone(time.Local) = %v, want nil for UTC", z)
 	}
 }

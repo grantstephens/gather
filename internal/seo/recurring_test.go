@@ -95,7 +95,7 @@ func TestRunningSeriesCountsAsUpcoming(t *testing.T) {
 		t.Errorf("event page: venue and tag should link: %+v %+v", page.Venue, page.Tags)
 	}
 	// the page crawlers index shows the next date, not the first one
-	wantLong := longDateTime(next)
+	wantLong := longDateTime(next, time.Local)
 	if page.DateText != wantLong || !strings.Contains(page.JSONLD, `"startDate": "`+next.Truncate(time.Millisecond).Local().Format(time.RFC3339)) {
 		t.Errorf("event page: want %q, got %q and %s", wantLong, page.DateText, page.JSONLD)
 	}

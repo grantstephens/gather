@@ -24,7 +24,7 @@ func TestExpandMonthlyByDayInLocalTimezone(t *testing.T) {
 	// 19:00 in Vancouver is 02:00 or 03:00 UTC the next day, so a UTC-based
 	// expansion would match "2nd Tuesday" against the wrong date.
 	start := time.Date(2026, 12, 8, 19, 0, 0, 0, loc).UTC()
-	got, err := Expand("FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", start, start.Add(-time.Hour), start.AddDate(0, 5, 7))
+	got, err := Expand("FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2", start, start.Add(-time.Hour), start.AddDate(0, 5, 7), time.Local)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestExpandWeeklyAcrossDST(t *testing.T) {
 
 	// DST starts on 2027-03-14; the event should stay at 19:00 local.
 	start := time.Date(2027, 3, 9, 19, 0, 0, 0, loc).UTC()
-	got, err := Expand("FREQ=WEEKLY", start, start.Add(-time.Hour), start.AddDate(0, 0, 14))
+	got, err := Expand("FREQ=WEEKLY", start, start.Add(-time.Hour), start.AddDate(0, 0, 14), time.Local)
 	if err != nil {
 		t.Fatal(err)
 	}

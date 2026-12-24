@@ -57,6 +57,7 @@ func campaignFixture(t *testing.T, app core.App, title, blurb string) Campaign {
 		evs = append(evs, ev)
 	}
 	return Campaign{
+		Loc:              time.Local,
 		Pick:             pick,
 		Events:           evs,
 		SiteName:         "Test Gather",
@@ -189,15 +190,15 @@ func TestRenderCampaignRecurringShowsNextOccurrence(t *testing.T) {
 	ev, _ := app.FindRecordById("events", id)
 	c.Events = []*core.Record{ev}
 
-	next, err := recurrence.Expand("FREQ=WEEKLY;COUNT=500", start, c.Now, c.Now.AddDate(0, 0, 14))
+	next, err := recurrence.Expand("FREQ=WEEKLY;COUNT=500", start, c.Now, c.Now.AddDate(0, 0, 14), time.Local)
 	if err != nil || len(next) == 0 {
 		t.Fatal("test setup: no next occurrence", err)
 	}
 	_, htmlBody, _, _ := RenderCampaign(c)
-	if !strings.Contains(htmlBody, seo.LongDateTime(next[0])) {
-		t.Errorf("expected next occurrence %q in email", seo.LongDateTime(next[0]))
+	if !strings.Contains(htmlBody, seo.LongDateTime(next[0], time.Local)) {
+		t.Errorf("expected next occurrence %q in email", seo.LongDateTime(next[0], time.Local))
 	}
-	if strings.Contains(htmlBody, seo.LongDateTime(start)) {
+	if strings.Contains(htmlBody, seo.LongDateTime(start, time.Local)) {
 		t.Error("must not show the series' first date")
 	}
 }

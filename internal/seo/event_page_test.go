@@ -105,13 +105,13 @@ func TestDateRangeText(t *testing.T) {
 	s := time.Date(2026, 10, 10, 18, 30, 0, 0, time.UTC) // 19:30 BST
 	same := time.Date(2026, 10, 10, 20, 0, 0, 0, time.UTC)
 	next := time.Date(2026, 10, 12, 20, 0, 0, 0, time.UTC)
-	if got := dateRangeText(s, time.Time{}); got != "Saturday 10 October 2026, 7:30 PM" {
+	if got := dateRangeText(s, time.Time{}, london(t)); got != "Saturday 10 October 2026, 7:30 PM" {
 		t.Errorf("no end: %q", got)
 	}
-	if got := dateRangeText(s, same); got != "Saturday 10 October 2026, 7:30 PM – 9:00 PM" {
+	if got := dateRangeText(s, same, london(t)); got != "Saturday 10 October 2026, 7:30 PM – 9:00 PM" {
 		t.Errorf("same day: %q", got)
 	}
-	if got := dateRangeText(s, next); got != "Saturday 10 October 2026, 7:30 PM – Monday 12 October 2026, 9:00 PM" {
+	if got := dateRangeText(s, next, london(t)); got != "Saturday 10 October 2026, 7:30 PM – Monday 12 October 2026, 9:00 PM" {
 		t.Errorf("multi day: %q", got)
 	}
 }

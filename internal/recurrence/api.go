@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/tz"
+
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -139,7 +141,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		exceptions := rec.GetString("recurrence_exceptions")
 		start := rec.GetDateTime("start_datetime").Time()
 
-		occurrences, err := Expand(rule, start, rangeStart, rangeEnd)
+		occurrences, err := Expand(rule, start, rangeStart, rangeEnd, tz.Of(app))
 		if err != nil {
 			continue
 		}

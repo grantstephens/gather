@@ -31,6 +31,7 @@ import (
 	"gather/internal/recurrence"
 	"gather/internal/rss"
 	"gather/internal/seo"
+	"gather/internal/tz"
 	_ "gather/migrations"
 )
 
@@ -779,16 +780,17 @@ func main() {
 				pageSize = ps
 			}
 
+			loc := tz.Of(se.App)
 			now := time.Now().UTC()
 			rangeStart := now
 			if rangeStartStr != "" {
-				if t, err := time.ParseInLocation("2006-01-02", rangeStartStr, time.Local); err == nil {
+				if t, err := time.ParseInLocation("2006-01-02", rangeStartStr, loc); err == nil {
 					rangeStart = t
 				}
 			}
 			rangeEnd := now.AddDate(0, 3, 0)
 			if rangeEndStr != "" {
-				if t, err := time.ParseInLocation("2006-01-02", rangeEndStr, time.Local); err == nil {
+				if t, err := time.ParseInLocation("2006-01-02", rangeEndStr, loc); err == nil {
 					rangeEnd = t.AddDate(0, 0, 1).Add(-time.Second)
 				}
 			}
@@ -876,15 +878,16 @@ func main() {
 				return re.BadRequestError("Invalid date in event ID", err)
 			}
 
-			originalStart := record.GetDateTime("start_datetime").Time().In(time.Local)
+			loc := tz.Of(se.App)
+			originalStart := record.GetDateTime("start_datetime").Time().In(loc)
 			// Search the whole local day: a wall-clock time that falls in a DST gap
 			// isn't at the same hour on that date, so it can't be rebuilt directly.
-			dayStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(), 0, 0, 0, 0, time.Local)
+			dayStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(), 0, 0, 0, 0, loc)
 
 			rule := record.GetString("recurrence_rule")
 			exceptions := record.GetString("recurrence_exceptions")
 
-			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1))
+			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1), loc)
 			if err != nil || len(occurrences) == 0 {
 				return re.NotFoundError("Occurrence not found", nil)
 			}

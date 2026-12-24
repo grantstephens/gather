@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -139,27 +140,27 @@ func writeLinks(b *strings.Builder, heading string, links []Link) {
 	b.WriteString("    </ul>\n")
 }
 
-// dateRangeText renders "Saturday 10 October 2026, 7:30 PM – 9:00 PM" (London time).
-func dateRangeText(start, end time.Time) string {
-	s := longDateTime(start)
+// dateRangeText renders "Saturday 10 October 2026, 7:30 PM – 9:00 PM" in loc.
+func dateRangeText(start, end time.Time, loc *time.Location) string {
+	s := longDateTime(start, loc)
 	if end.IsZero() || !end.After(start) {
 		return s
 	}
-	ls, le := londonTime(start), londonTime(end)
+	ls, le := start.In(loc), end.In(loc)
 	if ls.Format("2006-01-02") == le.Format("2006-01-02") {
 		return s + " – " + le.Format("3:04 PM")
 	}
-	return s + " – " + longDateTime(end)
+	return s + " – " + longDateTime(end, loc)
 }
 
 // atNextDate returns a series moved to its next date, which is what its page
 // should say rather than the date it began. Other events, and series with no
 // dates left, are returned as they are.
-func atNextDate(event *core.Record, now time.Time) *core.Record {
+func atNextDate(event *core.Record, now time.Time, loc *time.Location) *core.Record {
 	if event.GetString("recurrence_rule") == "" {
 		return event
 	}
-	next, ok := recurrence.Next(event, now)
+	next, ok := recurrence.Next(event, now, loc)
 	if !ok {
 		return event
 	}
@@ -183,8 +184,8 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		}
 		hidePicks = !settings.GetBool("weekend_picks_enabled")
 	}
-	state := EventLifecycle(event, now)
-	event = atNextDate(event, now)
+	state := EventLifecycle(event, now, tz.Of(app))
+	event = atNextDate(event, now, tz.Of(app))
 	start := event.GetDateTime("start_datetime").Time()
 	end := event.GetDateTime("end_datetime").Time()
 	title := event.GetString("title")
@@ -197,8 +198,8 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		Cost:        event.GetString("cost"), BookingURL: event.GetString("source_url"),
 	}
 	if !start.IsZero() {
-		p.StartISO = formatDateTime(event.GetDateTime("start_datetime"))
-		p.DateText = dateRangeText(start, end)
+		p.StartISO = formatDateTime(event.GetDateTime("start_datetime"), tz.Of(app))
+		p.DateText = dateRangeText(start, end, tz.Of(app))
 	}
 
 	upcoming := func(extra string, limit int, params dbx.Params) []recurrence.Occurrence {
@@ -246,11 +247,11 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 	siblings := upcoming(sibFilter, 12, sibParams)
 	skip := map[string]bool{event.Id: true}
 	if len(siblings) > 0 && !start.IsZero() {
-		p.SeriesLabel = shortDate(start)
+		p.SeriesLabel = shortDate(start, tz.Of(app))
 	}
 	for _, sib := range siblings {
 		skip[sib.Record.Id] = true
-		p.OtherDates = append(p.OtherDates, eventLink(sib.Record, shortDate(sib.Start)))
+		p.OtherDates = append(p.OtherDates, eventLink(sib.Record, shortDate(sib.Start, tz.Of(app))))
 	}
 
 	if place != nil {
@@ -279,7 +280,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 				}
 				seen[rec.Id] = true
 				p.Alternatives = append(p.Alternatives, eventLink(rec,
-					rec.GetString("title")+" – "+shortDate(o.Start)))
+					rec.GetString("title")+" – "+shortDate(o.Start, tz.Of(app))))
 			}
 		}
 		if place != nil {
@@ -305,7 +306,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		}
 	}
 
-	p.MetaDescription = metaDescription(event.GetString("description"), start, placeName, placeCity)
+	p.MetaDescription = metaDescription(event.GetString("description"), start, placeName, placeCity, tz.Of(app))
 
 	imageURL := ""
 	if image := event.GetString("image"); image != "" {

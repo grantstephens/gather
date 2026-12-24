@@ -3,6 +3,8 @@ package seo
 import (
 	"time"
 
+	"gather/internal/tz"
+
 	"gather/internal/recurrence"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -44,18 +46,18 @@ func LifecycleOf(start, end, now time.Time) State {
 
 // EventLifecycle is LifecycleOf for a record. A recurring record counts as
 // upcoming while it still has a future occurrence.
-func EventLifecycle(rec *core.Record, now time.Time) State {
+func EventLifecycle(rec *core.Record, now time.Time, loc *time.Location) State {
 	start := rec.GetDateTime("start_datetime").Time()
 	end := rec.GetDateTime("end_datetime").Time()
 	if rule := rec.GetString("recurrence_rule"); rule != "" && !start.IsZero() {
-		times, err := recurrence.Expand(rule, start, now, now.AddDate(2, 0, 0))
+		times, err := recurrence.Expand(rule, start, now, now.AddDate(2, 0, 0), loc)
 		if err == nil {
 			times = recurrence.FilterExceptions(times, rec.GetString("recurrence_exceptions"))
 			if len(times) > 0 {
 				return Upcoming
 			}
 			// Finished: judge by the last occurrence, not the first date.
-			past, perr := recurrence.Expand(rule, start, start, now)
+			past, perr := recurrence.Expand(rule, start, start, now, loc)
 			if perr == nil {
 				past = recurrence.FilterExceptions(past, rec.GetString("recurrence_exceptions"))
 				if len(past) > 0 {
@@ -82,7 +84,7 @@ func PickLifecycle(app core.App, pick *core.Record, now time.Time) State {
 			continue
 		}
 		found = true
-		if s := EventLifecycle(ev, now); s < best {
+		if s := EventLifecycle(ev, now, tz.Of(app)); s < best {
 			best = s
 		}
 	}

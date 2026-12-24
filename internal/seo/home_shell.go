@@ -8,6 +8,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 )
 
 // GenerateHomeShell renders a lightweight HTML fragment mirroring the home page's
@@ -64,7 +65,7 @@ func GenerateHomeShell(app core.App, baseURL string) (string, error) {
 
 	if len(events) > 0 {
 		b.WriteString(`<div class="timeline"><section class="timeline-day"><div class="timeline-day-events">`)
-		b.WriteString(featuredEventCardHTML(events[0], baseURL))
+		b.WriteString(featuredEventCardHTML(events[0], baseURL, tz.Of(app)))
 		b.WriteString(`</div></section></div>`)
 	}
 
@@ -97,7 +98,7 @@ const mobileFilterBarHTML = `<div class="mobile-filter-bar">` +
 // featuredEventCardHTML mirrors EventCard.tsx's "featured" variant markup exactly
 // (same classes/structure) so the shared stylesheet renders it correctly, with the
 // image eager-loaded at high priority since this is the page's LCP candidate.
-func featuredEventCardHTML(e recurrence.ExpandedEvent, baseURL string) string {
+func featuredEventCardHTML(e recurrence.ExpandedEvent, baseURL string, loc *time.Location) string {
 	slug := e.Slug
 	if slug == "" {
 		slug = e.ID
@@ -125,7 +126,7 @@ func featuredEventCardHTML(e recurrence.ExpandedEvent, baseURL string) string {
 	}
 
 	b.WriteString(`<div class="event-card-body">`)
-	b.WriteString(fmt.Sprintf(`<time class="event-card-date">%s</time>`, htmlEscape(formatEventDate(e.StartDatetime))))
+	b.WriteString(fmt.Sprintf(`<time class="event-card-date">%s</time>`, htmlEscape(formatEventDate(e.StartDatetime, loc))))
 	b.WriteString(fmt.Sprintf(`<h3 class="event-card-title">%s</h3>`, htmlEscape(e.Title)))
 	if placeName := expandPlaceName(e); placeName != "" {
 		b.WriteString(`<div class="event-card-place"><svg class="icon-pin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"></path><circle cx="12" cy="9" r="2.5"></circle></svg>`)
@@ -162,17 +163,13 @@ func expandPlaceName(e recurrence.ExpandedEvent) string {
 }
 
 // formatEventDate mirrors the client's date-fns format('EEE, MMM d · h:mm a').
-// Rendered in Europe/London as a reasonable approximation of the typical
+// Rendered in the site's zone as a reasonable approximation of the typical
 // visitor's timezone — purely cosmetic since this markup is replaced the
 // instant the client app mounts and reformats in the viewer's actual locale.
-func formatEventDate(startDatetime string) string {
+func formatEventDate(startDatetime string, loc *time.Location) string {
 	t, err := time.Parse("2006-01-02 15:04:05.000Z", startDatetime)
 	if err != nil {
 		return ""
-	}
-	loc, err := time.LoadLocation("Europe/London")
-	if err != nil {
-		loc = time.UTC
 	}
 	return t.In(loc).Format("Mon, Jan 2 · 3:04 PM")
 }

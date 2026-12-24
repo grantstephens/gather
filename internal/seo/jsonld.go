@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/tz"
+
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
 )
@@ -73,8 +75,8 @@ func GenerateEventJSONLD(app core.App, event *core.Record, baseURL string) ([]by
 		Context:             "https://schema.org",
 		Type:                "Event",
 		Name:                event.GetString("title"),
-		Description:         metaDescription(event.GetString("description"), event.GetDateTime("start_datetime").Time(), placeName, placeCity),
-		StartDate:           formatDateTime(event.GetDateTime("start_datetime")),
+		Description:         metaDescription(event.GetString("description"), event.GetDateTime("start_datetime").Time(), placeName, placeCity, tz.Of(app)),
+		StartDate:           formatDateTime(event.GetDateTime("start_datetime"), tz.Of(app)),
 		EventStatus:         mapEventStatus(event.GetString("status")),
 		EventAttendanceMode: determineAttendanceMode(event),
 		URL:                 eventPageURL(baseURL, event),
@@ -86,7 +88,7 @@ func GenerateEventJSONLD(app core.App, event *core.Record, baseURL string) ([]by
 
 	// Add end date if it exists, otherwise default to start + 2 hours
 	if endDateTime := event.GetDateTime("end_datetime"); !endDateTime.IsZero() {
-		jsonLD.EndDate = formatDateTime(endDateTime)
+		jsonLD.EndDate = formatDateTime(endDateTime, tz.Of(app))
 	} else if startDateTime := event.GetDateTime("start_datetime"); !startDateTime.IsZero() {
 		jsonLD.EndDate = startDateTime.Time().Add(2 * time.Hour).Format(time.RFC3339)
 	}
@@ -140,14 +142,14 @@ func GenerateEventJSONLD(app core.App, event *core.Record, baseURL string) ([]by
 	return json.MarshalIndent(jsonLD, "", "  ")
 }
 
-// formatDateTime converts types.DateTime to ISO 8601 (RFC3339) format in local time.
-// Using Local() ensures BST events show +01:00 rather than UTC Z, which Google
+// formatDateTime converts types.DateTime to ISO 8601 (RFC3339) format in loc.
+// Using the event zone ensures BST events show +01:00 rather than UTC Z, which Google
 // uses to display the correct local time to users.
-func formatDateTime(t types.DateTime) string {
+func formatDateTime(t types.DateTime, loc *time.Location) string {
 	if t.IsZero() {
 		return ""
 	}
-	return t.Time().Local().Format(time.RFC3339)
+	return t.Time().In(loc).Format(time.RFC3339)
 }
 
 // mapEventStatus converts event status to Schema.org EventStatusType
@@ -274,14 +276,14 @@ func formatPrice(f float64) string {
 // metaDescription is the plain-text description used for <meta name=description>,
 // og:description and JSON-LD. Short or missing descriptions get the date and
 // venue appended so the snippet is never empty or generic.
-func metaDescription(desc string, start time.Time, place, city string) string {
+func metaDescription(desc string, start time.Time, place, city string, loc *time.Location) string {
 	base := strings.TrimSpace(stripMarkdown(desc))
 	if len(base) >= 70 {
 		return truncateText(base, 160)
 	}
 	var parts []string
 	if !start.IsZero() {
-		parts = append(parts, shortDate(start))
+		parts = append(parts, shortDate(start, loc))
 	}
 	if place != "" {
 		v := place

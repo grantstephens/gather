@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -55,7 +56,7 @@ func GenerateTagHTML(app core.App, tagName, baseURL string) ([]byte, error) {
 		}
 		dateStr := ""
 		if t := o.Start; !t.IsZero() {
-			dateStr = t.Local().Format("Monday 2 January, 3:04 PM MST")
+			dateStr = t.In(tz.Of(app)).Format("Monday 2 January, 3:04 PM MST")
 		}
 		items = append(items, tagEvent{
 			Title:     ev.GetString("title"),

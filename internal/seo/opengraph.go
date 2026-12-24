@@ -5,6 +5,8 @@ import (
 	"html"
 	"strings"
 
+	"gather/internal/tz"
+
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -24,7 +26,7 @@ func GenerateMetaTags(app core.App, event *core.Record, baseURL string) string {
 			placeName, placeCity = p.GetString("name"), p.GetString("city")
 		}
 	}
-	description := metaDescription(event.GetString("description"), event.GetDateTime("start_datetime").Time(), placeName, placeCity)
+	description := metaDescription(event.GetString("description"), event.GetDateTime("start_datetime").Time(), placeName, placeCity, tz.Of(app))
 	eventURL := eventPageURL(baseURL, event)
 	imageURL := ""
 	if image := event.GetString("image"); image != "" {
