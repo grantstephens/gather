@@ -11,9 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -153,73 +151,9 @@ func parseSignatureHeader(header string) map[string]string {
 	return params
 }
 
-// isPrivateOrLoopback returns true if host resolves to a loopback or RFC-1918/link-local address.
-// This is used to block SSRF attacks via ActivityPub actor/key URLs.
-func isPrivateOrLoopback(host string) (bool, error) {
-	// Strip port if present
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-
-	addrs, err := net.LookupHost(host)
-	if err != nil {
-		return false, err
-	}
-
-	privateRanges := []string{
-		"127.0.0.0/8",
-		"::1/128",
-		"10.0.0.0/8",
-		"172.16.0.0/12",
-		"192.168.0.0/16",
-		"169.254.0.0/16",
-		"fc00::/7",
-	}
-
-	var nets []*net.IPNet
-	for _, cidr := range privateRanges {
-		_, network, _ := net.ParseCIDR(cidr)
-		nets = append(nets, network)
-	}
-
-	for _, addr := range addrs {
-		ip := net.ParseIP(addr)
-		if ip == nil {
-			continue
-		}
-		for _, network := range nets {
-			if network.Contains(ip) {
-				return true, nil
-			}
-		}
-	}
-
-	return false, nil
-}
-
-// ssrfCheck is the SSRF guard applied before all outbound AP HTTP requests.
-// It can be replaced in tests to allow loopback httptest servers.
-var ssrfCheck = defaultSSRFCheck
-
-// defaultSSRFCheck parses rawURL and rejects if the host resolves to a private or loopback address.
-func defaultSSRFCheck(rawURL string) error {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return fmt.Errorf("invalid URL %q: %w", rawURL, err)
-	}
-	private, err := isPrivateOrLoopback(u.Host)
-	if err != nil {
-		return fmt.Errorf("DNS lookup failed for %q: %w", u.Host, err)
-	}
-	if private {
-		return fmt.Errorf("keyId URL resolves to private/loopback address: %s", u.Host)
-	}
-	return nil
-}
-
 // fetchPublicKey retrieves and parses an RSA public key from a remote actor's keyId URL.
 // Results are cached for keyCacheTTL to avoid hammering remote servers on every inbox request.
-// The URL is checked against private/loopback IP ranges before any outbound request is made.
+// Only public addresses are contacted.
 func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error) {
 	// Check cache first
 	if cached, ok := keyCache.Load(keyID); ok {
@@ -229,11 +163,6 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error)
 		}
 		// Expired — delete and re-fetch
 		keyCache.Delete(keyID)
-	}
-
-	// SSRF protection
-	if err := ssrfCheck(keyID); err != nil {
-		return nil, err
 	}
 
 	privKey, err := loadPrivateKey(app)
@@ -251,7 +180,7 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error)
 		return nil, fmt.Errorf("sign key fetch: %w", err)
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -377,11 +306,6 @@ type ActorInfo struct {
 }
 
 func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
-	// SSRF protection
-	if err := ssrfCheck(actorURL); err != nil {
-		return nil, err
-	}
-
 	privKey, err := loadPrivateKey(app)
 	if err != nil {
 		return nil, fmt.Errorf("load private key: %w", err)
@@ -397,7 +321,7 @@ func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
 		return nil, fmt.Errorf("sign actor fetch: %w", err)
 	}
 
-	client := &http.Client{Timeout: 10 * time.Second}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

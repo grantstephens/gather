@@ -15,7 +15,13 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/safehttp"
 )
+
+// transport carries every request to a URL that came from outside. Tests swap
+// it to reach httptest servers.
+var transport = safehttp.Transport
 
 // DeliverActivity loads the private key from app settings and delivers the activity.
 func DeliverActivity(app core.App, activity Activity, inboxURL string) error {
@@ -57,7 +63,7 @@ func deliverActivityWithKey(privateKey *rsa.PrivateKey, keyID string, activity A
 		return err
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second}
+	client := &http.Client{Timeout: 30 * time.Second, Transport: transport}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
