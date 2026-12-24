@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/recurrence"
+
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -51,19 +53,13 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 		}
 	}
 
-	today := time.Now().UTC().Format("2006-01-02")
-	events, _ := app.FindRecordsByFilter(
-		"events",
-		"status = 'published' && start_datetime >= {:today}",
-		"start_datetime",
-		50,
-		0,
-		map[string]any{"today": today},
-	)
+	// from the start of today, so events that have just begun are still listed
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	events, _ := recurrence.Upcoming(app, today, "", nil, 50)
 
 	homeEvents := make([]HomeEvent, 0, len(events))
-	for _, e := range events {
-		startTime := e.GetDateTime("start_datetime").Time()
+	for _, o := range events {
+		e, startTime := o.Record, o.Start
 		slug := e.GetString("slug")
 		if slug == "" {
 			slug = e.Id
@@ -77,10 +73,11 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 
 	now := time.Now()
 	browse := HomeBrowse{Newsletter: NewsletterOffered(app, baseURL)}
-	for _, p := range ActivePlaces(app, now) {
+	places, tags := activePlacesAndTags(app, upcomingEvents(app, now))
+	for _, p := range places {
 		browse.Places = append(browse.Places, Link{Text: p.GetString("name"), URL: baseURL + "/place/" + PlaceRef(p)})
 	}
-	for _, t := range ActiveTags(app, now) {
+	for _, t := range tags {
 		browse.Tags = append(browse.Tags, Link{Text: humanizeTag(t.GetString("name")), URL: tagURL(baseURL, t.GetString("name"))})
 	}
 	var picks []*core.Record

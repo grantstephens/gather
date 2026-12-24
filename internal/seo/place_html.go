@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/recurrence"
+
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -34,30 +37,23 @@ func GeneratePlaceHTML(app core.App, placeID, baseURL string) ([]byte, error) {
 	placeURL := fmt.Sprintf("%s/place/%s", baseURL, PlaceRef(place))
 	city := place.GetString("city")
 
-	today := time.Now().UTC().Format("2006-01-02 15:04:05")
-	events, _ := app.FindRecordsByFilter(
-		"events",
-		"status = 'published' && start_datetime >= {:today} && place = {:placeId}",
-		"start_datetime",
-		50,
-		0,
-		map[string]any{"today": today, "placeId": placeID},
-	)
+	events, _ := recurrence.Upcoming(app, time.Now(), "place = {:placeId}", dbx.Params{"placeId": placeID}, 50)
 
 	if len(events) == 0 {
 		return nil, fmt.Errorf("no upcoming events for place")
 	}
 	title := placePageTitle(placeName, city, instanceName)
-	description := placeIntro(placeName, address, len(events), events[0].GetDateTime("start_datetime").Time())
+	description := placeIntro(placeName, address, len(events), events[0].Start)
 
 	items := make([]placeEvent, 0, len(events))
-	for _, ev := range events {
+	for _, o := range events {
+		ev := o.Record
 		slug := ev.GetString("slug")
 		if slug == "" {
 			slug = ev.Id
 		}
 		dateStr := ""
-		if t := ev.GetDateTime("start_datetime").Time(); !t.IsZero() {
+		if t := o.Start; !t.IsZero() {
 			dateStr = t.Local().Format("Monday 2 January, 3:04 PM MST")
 		}
 		items = append(items, placeEvent{

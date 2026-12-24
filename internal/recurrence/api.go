@@ -2,7 +2,7 @@ package recurrence
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -121,10 +121,17 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		recurringEvents = []*core.Record{}
 	}
 
-	var allEvents []ExpandedEvent
+	// Order and paginate bare occurrences first: building an ExpandedEvent
+	// queries the event's place and tags, so only the requested page gets that.
+	type entry struct {
+		rec   *core.Record
+		start time.Time
+		ve    *VirtualEvent // nil for a one-off event
+	}
+	entries := make([]entry, 0, len(regularEvents))
 
 	for _, rec := range regularEvents {
-		allEvents = append(allEvents, RecordToExpandedPublic(app, rec, "", nil))
+		entries = append(entries, entry{rec: rec, start: rec.GetDateTime("start_datetime").Time()})
 	}
 
 	for _, rec := range recurringEvents {
@@ -141,27 +148,27 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		end := rec.GetDateTime("end_datetime").Time()
 		for _, occ := range occurrences {
 			ve := BuildVirtualEvent(rec.Id, start, end, occ)
-			allEvents = append(allEvents, RecordToExpandedPublic(app, rec, ve.ID, &ve))
+			entries = append(entries, entry{rec: rec, start: occ, ve: &ve})
 		}
 	}
 
-	sort.Slice(allEvents, func(i, j int) bool {
-		ti, _ := time.Parse("2006-01-02 15:04:05.000Z", allEvents[i].StartDatetime)
-		tj, _ := time.Parse("2006-01-02 15:04:05.000Z", allEvents[j].StartDatetime)
-		return ti.Before(tj)
-	})
+	// Stable, so events starting together stay on the same page between requests.
+	slices.SortStableFunc(entries, func(a, b entry) int { return a.start.Compare(b.start) })
 
-	total := len(allEvents)
-	offset := (page - 1) * pageSize
-	if offset >= total {
-		return []ExpandedEvent{}, total, nil
-	}
-	end := offset + pageSize
-	if end > total {
-		end = total
+	total := len(entries)
+	offset := min((page-1)*pageSize, total)
+	entries = entries[offset:min(offset+pageSize, total)]
+
+	events := make([]ExpandedEvent, len(entries))
+	for i, e := range entries {
+		id := ""
+		if e.ve != nil {
+			id = e.ve.ID
+		}
+		events[i] = RecordToExpandedPublic(app, e.rec, id, e.ve)
 	}
 
-	return allEvents[offset:end], total, nil
+	return events, total, nil
 }
 
 // RecordToExpandedPublic converts a PocketBase record to ExpandedEvent JSON shape,

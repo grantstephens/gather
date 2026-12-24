@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { pb, Event, Place as PlaceType } from '../lib/pocketbase'
+import { pb, listUpcoming, Event, Place as PlaceType } from '../lib/pocketbase'
 import { usePageTitle } from '../lib/title'
 import { EventTimeline } from '../components/EventTimeline'
 import { SkeletonTimeline } from '../components/Skeleton'
@@ -32,19 +32,11 @@ export function Place({ id: ref }: Props) {
         )
         setPlace(placeRecord)
 
-        const now = new Date().toISOString()
-        const eventRecords = await pb.collection('events').getList<Event>(1, 50, {
-          filter: pb.filter('status = "published" && place = {:placeId} && start_datetime >= {:now}', {
-            placeId: placeRecord.id,
-            now,
-          }),
-          sort: 'start_datetime',
-          expand: 'place,tags',
-        })
-        setEvents(eventRecords.items)
-        setTotal(eventRecords.totalItems)
+        const upcoming = await listUpcoming({ place: placeRecord.id, page: 1 })
+        setEvents(upcoming.items)
+        setTotal(upcoming.totalItems)
         setPage(1)
-        setHasMore(eventRecords.totalPages > 1)
+        setHasMore(upcoming.items.length < upcoming.totalItems)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Place not found')
       } finally {
@@ -59,18 +51,10 @@ export function Place({ id: ref }: Props) {
     if (!place) return
     setLoadingMore(true)
     const nextPage = page + 1
-    const now = new Date().toISOString()
-    const more = await pb.collection('events').getList<Event>(nextPage, 50, {
-      filter: pb.filter('status = "published" && place = {:placeId} && start_datetime >= {:now}', {
-        placeId: place.id,
-        now,
-      }),
-      sort: 'start_datetime',
-      expand: 'place,tags',
-    })
+    const more = await listUpcoming({ place: place.id, page: nextPage })
     setEvents(prev => [...prev, ...more.items])
     setPage(nextPage)
-    setHasMore(nextPage < more.totalPages)
+    setHasMore(nextPage * more.perPage < more.totalItems)
     setLoadingMore(false)
   }
 

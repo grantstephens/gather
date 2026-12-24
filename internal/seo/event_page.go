@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/recurrence"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -150,6 +152,25 @@ func dateRangeText(start, end time.Time) string {
 	return s + " – " + longDateTime(end)
 }
 
+// atNextDate returns a series moved to its next date, which is what its page
+// should say rather than the date it began. Other events, and series with no
+// dates left, are returned as they are.
+func atNextDate(event *core.Record, now time.Time) *core.Record {
+	if event.GetString("recurrence_rule") == "" {
+		return event
+	}
+	next, ok := recurrence.Next(event, now)
+	if !ok {
+		return event
+	}
+	moved := event.Clone()
+	moved.Set("start_datetime", next.UTC())
+	if end := event.GetDateTime("end_datetime").Time(); !end.IsZero() {
+		moved.Set("end_datetime", next.Add(end.Sub(event.GetDateTime("start_datetime").Time())).UTC())
+	}
+	return moved
+}
+
 // BuildEventPage gathers everything the event page shows. Links to a place or
 // tag are only emitted when that page exists (has upcoming events); otherwise
 // the name is plain text, so crawlers are never sent to a 404.
@@ -162,6 +183,8 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		}
 		hidePicks = !settings.GetBool("weekend_picks_enabled")
 	}
+	state := EventLifecycle(event, now)
+	event = atNextDate(event, now)
 	start := event.GetDateTime("start_datetime").Time()
 	end := event.GetDateTime("end_datetime").Time()
 	title := event.GetString("title")
@@ -170,7 +193,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		Title: title, InstanceName: instanceName, BaseURL: baseURL, HidePicks: hidePicks,
 		URL:         eventPageURL(baseURL, event),
 		Description: stripMarkdown(event.GetString("description")),
-		State:       EventLifecycle(event, now),
+		State:       state,
 		Cost:        event.GetString("cost"), BookingURL: event.GetString("source_url"),
 	}
 	if !start.IsZero() {
@@ -178,18 +201,9 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		p.DateText = dateRangeText(start, end)
 	}
 
-	nowStr := now.UTC().Format("2006-01-02 15:04:05")
-	upcoming := func(extra string, limit int, params dbx.Params) []*core.Record {
-		if params == nil {
-			params = dbx.Params{}
-		}
-		params["now"] = nowStr
-		filter := "status = 'published' && start_datetime >= {:now}"
-		if extra != "" {
-			filter += " && " + extra
-		}
-		recs, _ := app.FindRecordsByFilter("events", filter, "start_datetime", limit, 0, params)
-		return recs
+	upcoming := func(extra string, limit int, params dbx.Params) []recurrence.Occurrence {
+		found, _ := recurrence.Upcoming(app, now, extra, params, limit)
+		return found
 	}
 	eventLink := func(rec *core.Record, text string) Link {
 		return Link{Text: text, URL: eventPageURL(baseURL, rec)}
@@ -235,12 +249,13 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		p.SeriesLabel = shortDate(start)
 	}
 	for _, sib := range siblings {
-		skip[sib.Id] = true
-		p.OtherDates = append(p.OtherDates, eventLink(sib, shortDate(sib.GetDateTime("start_datetime").Time())))
+		skip[sib.Record.Id] = true
+		p.OtherDates = append(p.OtherDates, eventLink(sib.Record, shortDate(sib.Start)))
 	}
 
 	if place != nil {
-		for _, rec := range upcoming("place = {:p}", 30, dbx.Params{"p": place.Id}) {
+		for _, o := range upcoming("place = {:p}", 30, dbx.Params{"p": place.Id}) {
+			rec := o.Record
 			if len(p.MoreAtVenue) >= 5 {
 				break
 			}
@@ -253,8 +268,9 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 	// ended events point readers at what is on next
 	if p.State != Upcoming {
 		seen := map[string]bool{event.Id: true}
-		add := func(recs []*core.Record) {
-			for _, rec := range recs {
+		add := func(found []recurrence.Occurrence) {
+			for _, o := range found {
+				rec := o.Record
 				if len(p.Alternatives) >= 5 {
 					return
 				}
@@ -263,7 +279,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 				}
 				seen[rec.Id] = true
 				p.Alternatives = append(p.Alternatives, eventLink(rec,
-					rec.GetString("title")+" – "+shortDate(rec.GetDateTime("start_datetime").Time())))
+					rec.GetString("title")+" – "+shortDate(o.Start)))
 			}
 		}
 		if place != nil {

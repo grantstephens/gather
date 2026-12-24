@@ -21,6 +21,7 @@ import (
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/core"
 
+	"gather/internal/access"
 	"gather/internal/activitypub"
 	"gather/internal/cron"
 	"gather/internal/hooks"
@@ -301,12 +302,25 @@ func main() {
 
 		se.Router.GET("/ics/event/{id}", func(re *core.RequestEvent) error {
 			id := re.Request.PathValue("id")
+			info, err := re.RequestInfo()
+			if err != nil {
+				return err
+			}
+			event, err := access.Event(se.App, info, id)
+			if err != nil {
+				return re.NotFoundError("Event not found", err)
+			}
 			data, err := ical.GenerateSingleEvent(se.App, baseURL, id)
 			if err != nil {
 				return re.NotFoundError("Event not found", err)
 			}
 			re.Response.Header().Set("Content-Type", "text/calendar")
-			re.Response.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=60, stale-if-error=3600")
+			// only staff can see an unpublished event, so no cache may keep a copy
+			cacheControl := "private, no-store"
+			if event.GetString("status") == "published" {
+				cacheControl = "public, max-age=300, stale-while-revalidate=60, stale-if-error=3600"
+			}
+			re.Response.Header().Set("Cache-Control", cacheControl)
 			return re.Blob(200, "text/calendar", data)
 		})
 
@@ -793,20 +807,66 @@ func main() {
 			})
 		})
 
+		// Upcoming events at a place or with a tag: each event once, at its next date
+		se.Router.GET("/api/events/upcoming", func(re *core.RequestEvent) error {
+			query := re.Request.URL.Query()
+			var filters []string
+			params := dbx.Params{}
+			if place := query.Get("place"); place != "" {
+				filters = append(filters, "place = {:place}")
+				params["place"] = place
+			}
+			if tag := query.Get("tag"); tag != "" {
+				filters = append(filters, "tags ?~ {:tag}")
+				params["tag"] = tag
+			}
+			if event := query.Get("event"); event != "" {
+				filters = append(filters, "id = {:event}")
+				params["event"] = event
+			}
+
+			page := 1
+			if p, err := strconv.Atoi(query.Get("page")); err == nil && p > 0 {
+				page = p
+			}
+			pageSize := 20
+			if ps, err := strconv.Atoi(query.Get("pageSize")); err == nil && ps > 0 && ps <= 100 {
+				pageSize = ps
+			}
+
+			events, total, err := recurrence.ListUpcomingExpanded(se.App, time.Now(), strings.Join(filters, " && "), params, page, pageSize)
+			if err != nil {
+				return re.InternalServerError("Failed to list events", err)
+			}
+
+			re.Response.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=30, stale-if-error=3600")
+			return re.JSON(200, map[string]any{
+				"items":      events,
+				"totalItems": total,
+				"page":       page,
+				"perPage":    pageSize,
+			})
+		})
+
 		// Single event by virtual or real ID
 		se.Router.GET("/api/events/expanded/{id}", func(re *core.RequestEvent) error {
 			id := re.Request.PathValue("id")
 
+			info, err := re.RequestInfo()
+			if err != nil {
+				return err
+			}
+
 			baseID, dateStr, isVirtual := recurrence.ParseVirtualID(id)
 			if !isVirtual {
-				record, err := se.App.FindRecordById("events", id)
+				record, err := access.Event(se.App, info, id)
 				if err != nil {
 					return re.NotFoundError("Event not found", err)
 				}
 				return re.JSON(200, recurrence.RecordToExpandedPublic(se.App, record, "", nil))
 			}
 
-			record, err := se.App.FindRecordById("events", baseID)
+			record, err := access.Event(se.App, info, baseID)
 			if err != nil {
 				return re.NotFoundError("Event not found", err)
 			}

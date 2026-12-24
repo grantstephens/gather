@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/recurrence"
+
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -35,15 +38,7 @@ func GenerateTagHTML(app core.App, tagName, baseURL string) ([]byte, error) {
 
 	pageURL := tagURL(baseURL, tagName)
 
-	today := time.Now().UTC().Format("2006-01-02 15:04:05")
-	events, _ := app.FindRecordsByFilter(
-		"events",
-		"status = 'published' && start_datetime >= {:today} && tags ?~ {:tagId}",
-		"start_datetime",
-		50,
-		0,
-		map[string]any{"today": today, "tagId": tag.Id},
-	)
+	events, _ := recurrence.Upcoming(app, time.Now(), "tags ?~ {:tagId}", dbx.Params{"tagId": tag.Id}, 50)
 
 	if len(events) == 0 {
 		return nil, fmt.Errorf("no upcoming events for tag")
@@ -52,13 +47,14 @@ func GenerateTagHTML(app core.App, tagName, baseURL string) ([]byte, error) {
 	description := tagIntro(tagName, len(events))
 
 	items := make([]tagEvent, 0, len(events))
-	for _, ev := range events {
+	for _, o := range events {
+		ev := o.Record
 		slug := ev.GetString("slug")
 		if slug == "" {
 			slug = ev.Id
 		}
 		dateStr := ""
-		if t := ev.GetDateTime("start_datetime").Time(); !t.IsZero() {
+		if t := o.Start; !t.IsZero() {
 			dateStr = t.Local().Format("Monday 2 January, 3:04 PM MST")
 		}
 		items = append(items, tagEvent{
