@@ -76,6 +76,59 @@ func Upcoming(app core.App, from time.Time, extra string, params dbx.Params, lim
 	return out, nil
 }
 
+// Listing is what a subscription feed shows, at most limit of them: the events
+// on now or still to come, soonest first, then, while there is room, the most
+// recent past ones. Sorting by start date alone would fill a capped feed with
+// the events furthest in the future and leave out this week's.
+func Listing(app core.App, now time.Time, extra string, params dbx.Params, limit int) ([]Occurrence, error) {
+	all := dbx.Params{"from": now.UTC().Format("2006-01-02 15:04:05")}
+	maps.Copy(all, params)
+	and := ""
+	if extra != "" {
+		and = " && (" + extra + ")"
+	}
+
+	ongoing, err := app.FindRecordsByFilter("events",
+		"status = 'published' && recurrence_rule = '' && start_datetime < {:from} && end_datetime >= {:from}"+and,
+		"start_datetime", limit, 0, all)
+	if err != nil {
+		return nil, err
+	}
+	upcoming, err := Upcoming(app, now, extra, params, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]Occurrence, 0, len(ongoing)+len(upcoming))
+	for _, rec := range ongoing {
+		out = append(out, Occurrence{rec, rec.GetDateTime("start_datetime").Time()})
+	}
+	out = append(out, upcoming...)
+	if len(out) >= limit {
+		return out[:limit], nil
+	}
+
+	listed := make(map[string]bool, len(out))
+	for _, o := range out {
+		listed[o.Record.Id] = true
+	}
+	past, err := app.FindRecordsByFilter("events",
+		"status = 'published' && start_datetime < {:from}"+and,
+		"-start_datetime", limit, 0, all)
+	if err != nil {
+		return nil, err
+	}
+	for _, rec := range past {
+		if len(out) == limit {
+			break
+		}
+		if !listed[rec.Id] {
+			out = append(out, Occurrence{rec, rec.GetDateTime("start_datetime").Time()})
+		}
+	}
+	return out, nil
+}
+
 // ListUpcomingExpanded is one page of Upcoming in the listing API's shape, with
 // the total number of events.
 func ListUpcomingExpanded(app core.App, from time.Time, extra string, params dbx.Params, page, pageSize int) ([]ExpandedEvent, int, error) {

@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/grantstephens/gather/internal/recurrence"
 	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -51,6 +52,9 @@ func foldLine(line string) string {
 	return sb.String()
 }
 
+// maxFeedEvents is far more than a calendar app needs, and bounds the response.
+const maxFeedEvents = 1000
+
 func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 	settings, _ := app.FindFirstRecordByFilter("settings", "id != ''")
 
@@ -61,18 +65,7 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		}
 	}
 
-	fullFilter := "status = 'published'"
-	if filter != "" {
-		fullFilter += " && " + filter
-	}
-
-	events, err := app.FindRecordsByFilter(
-		"events",
-		fullFilter,
-		"-start_datetime",
-		100,
-		0,
-	)
+	listed, err := recurrence.Listing(app, time.Now(), filter, nil, maxFeedEvents)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +73,8 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 	zone := feedZone(tz.Of(app))
 	var body strings.Builder
 	var earliest time.Time
-	for _, event := range events {
+	for _, o := range listed {
+		event := o.Record
 		if writeEvent(&body, event, baseURL, zone) {
 			if start := event.GetDateTime("start_datetime").Time(); earliest.IsZero() || start.Before(earliest) {
 				earliest = start

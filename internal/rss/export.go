@@ -63,28 +63,16 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		}
 	}
 
-	// Build filter
-	fullFilter := "status = 'published'"
-	if filter != "" {
-		fullFilter += " && " + filter
-	}
-
-	// Get events
-	events, err := app.FindRecordsByFilter(
-		"events",
-		fullFilter,
-		"-start_datetime",
-		50,
-		0,
-	)
+	listed, err := recurrence.Listing(app, time.Now(), filter, nil, 50)
 	if err != nil {
 		return nil, err
 	}
 
 	// Build items
-	items := make([]Item, 0, len(events))
-	for _, event := range events {
-		pubDate := event.GetDateTime("start_datetime").Time()
+	items := make([]Item, 0, len(listed))
+	for _, o := range listed {
+		event := o.Record
+		pubDate := o.Start
 		if pubDate.IsZero() {
 			pubDate = event.GetDateTime("created").Time()
 		}

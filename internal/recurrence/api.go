@@ -8,6 +8,7 @@ import (
 
 	"github.com/grantstephens/gather/internal/tz"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -64,33 +65,16 @@ type ExpandedEvent struct {
 
 // ListExpandedEvents fetches published events in a date range, expanding recurring events.
 func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town string, tagIDs []string, page, pageSize int) ([]ExpandedEvent, int, error) {
-	// Build safe extra filters from discrete params
 	var extraFilters []string
+	params := dbx.Params{}
 	if town != "" {
-		// Sanitize: only allow alphanumeric, spaces, hyphens, apostrophes
-		safe := true
-		for _, r := range town {
-			if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == ' ' || r == '-' || r == '\'' || r == '.') {
-				safe = false
-				break
-			}
-		}
-		if safe && town != "" {
-			extraFilters = append(extraFilters, fmt.Sprintf("place.city = '%s'", town))
-		}
+		extraFilters = append(extraFilters, "place.city = {:town}")
+		params["town"] = town
 	}
-	for _, tagID := range tagIDs {
-		// Tag IDs are PocketBase record IDs - only allow alphanumeric
-		safe := true
-		for _, r := range tagID {
-			if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
-				safe = false
-				break
-			}
-		}
-		if safe {
-			extraFilters = append(extraFilters, fmt.Sprintf("tags.id ?= '%s'", tagID))
-		}
+	for i, tagID := range tagIDs {
+		key := fmt.Sprintf("tag%d", i)
+		extraFilters = append(extraFilters, "tags.id ?= {:"+key+"}")
+		params[key] = tagID
 	}
 	extraFilter := strings.Join(extraFilters, " && ")
 
@@ -104,7 +88,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		filters = append(filters, extraFilter)
 	}
 
-	regularEvents, err := app.FindRecordsByFilter("events", strings.Join(filters, " && "), "start_datetime", 0, 0)
+	regularEvents, err := app.FindRecordsByFilter("events", strings.Join(filters, " && "), "start_datetime", 0, 0, params)
 	if err != nil {
 		regularEvents = []*core.Record{}
 	}
@@ -118,7 +102,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		recurFilters = append(recurFilters, extraFilter)
 	}
 
-	recurringEvents, err := app.FindRecordsByFilter("events", strings.Join(recurFilters, " && "), "start_datetime", 0, 0)
+	recurringEvents, err := app.FindRecordsByFilter("events", strings.Join(recurFilters, " && "), "start_datetime", 0, 0, params)
 	if err != nil {
 		recurringEvents = []*core.Record{}
 	}
