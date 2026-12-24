@@ -136,12 +136,19 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		entries = append(entries, entry{rec: rec, start: rec.GetDateTime("start_datetime").Time()})
 	}
 
+	// The range comes from the caller; a long series is not expanded past the
+	// horizon however far away its end is.
+	seriesEnd := rangeEnd
+	if limit := rangeStart.Add(MaxHorizon); seriesEnd.After(limit) {
+		seriesEnd = limit
+	}
+
 	for _, rec := range recurringEvents {
 		rule := rec.GetString("recurrence_rule")
 		exceptions := rec.GetString("recurrence_exceptions")
 		start := rec.GetDateTime("start_datetime").Time()
 
-		occurrences, err := Expand(rule, start, rangeStart, rangeEnd, tz.Of(app))
+		occurrences, err := Expand(rule, start, rangeStart, seriesEnd, tz.Of(app))
 		if err != nil {
 			continue
 		}

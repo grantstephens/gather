@@ -127,3 +127,24 @@ func BenchmarkListExpandedEvents(b *testing.B) {
 		}
 	}
 }
+
+func TestListExpandedEventsBoundsFiniteSeries(t *testing.T) {
+	app, err := testutil.NewApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	addRecord(t, app, "events", map[string]any{
+		"title": "daily", "status": "published",
+		"start_datetime": "2027-01-01 10:00:00.000Z", "recurrence_rule": "FREQ=DAILY;COUNT=100000",
+	})
+
+	from := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	_, total, err := recurrence.ListExpandedEvents(app, from, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), "", nil, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limit := int(recurrence.MaxHorizon/(24*time.Hour)) + 1; total > limit {
+		t.Errorf("total = %d, want at most %d", total, limit)
+	}
+}
