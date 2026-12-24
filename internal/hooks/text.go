@@ -1,7 +1,7 @@
 package hooks
 
 import (
-	"gather/internal/textutil"
+	"github.com/grantstephens/gather/internal/textutil"
 
 	"github.com/pocketbase/pocketbase/core"
 )

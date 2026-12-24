@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/api"
+	"github.com/grantstephens/gather/internal/api"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func ldFor(t *testing.T, app core.App, cost, description string) map[string]any {

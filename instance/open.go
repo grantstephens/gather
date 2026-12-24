@@ -7,7 +7,7 @@ import (
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/background"
+	"github.com/grantstephens/gather/internal/background"
 )
 
 // Instance is a running site that the caller serves itself.

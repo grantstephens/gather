@@ -3,10 +3,10 @@ package hooks
 import (
 	"time"
 
-	"gather/internal/background"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/background"
+	"github.com/grantstephens/gather/internal/tz"
 
-	"gather/internal/activitypub"
+	"github.com/grantstephens/gather/internal/activitypub"
 
 	"github.com/pocketbase/pocketbase/core"
 )

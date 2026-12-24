@@ -21,19 +21,19 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/access"
-	"gather/internal/activitypub"
-	"gather/internal/background"
-	"gather/internal/cron"
-	"gather/internal/hooks"
-	"gather/internal/ical"
-	"gather/internal/middleware"
-	"gather/internal/newsletter"
-	"gather/internal/recurrence"
-	"gather/internal/rss"
-	"gather/internal/seo"
-	"gather/internal/tz"
-	_ "gather/migrations"
+	"github.com/grantstephens/gather/internal/access"
+	"github.com/grantstephens/gather/internal/activitypub"
+	"github.com/grantstephens/gather/internal/background"
+	"github.com/grantstephens/gather/internal/cron"
+	"github.com/grantstephens/gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/ical"
+	"github.com/grantstephens/gather/internal/middleware"
+	"github.com/grantstephens/gather/internal/newsletter"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/rss"
+	"github.com/grantstephens/gather/internal/seo"
+	"github.com/grantstephens/gather/internal/tz"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 const defaultFavicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#6366f1"/><rect x="6" y="4" width="20" height="24" rx="3" fill="#fff"/><rect x="10" y="3" width="2" height="4" rx="1" fill="#6366f1"/><rect x="20" y="3" width="2" height="4" rx="1" fill="#6366f1"/><line x1="6" y1="12" x2="26" y2="12" stroke="#e0e0e0" stroke-width="1"/><circle cx="12" cy="17" r="1.5" fill="#6366f1"/><circle cx="16" cy="17" r="1.5" fill="#6366f1"/><circle cx="20" cy="17" r="1.5" fill="#6366f1"/><circle cx="12" cy="22" r="1.5" fill="#6366f1"/><circle cx="16" cy="22" r="1.5" fill="#6366f1"/></svg>`

@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 func TestMain(m *testing.M) {

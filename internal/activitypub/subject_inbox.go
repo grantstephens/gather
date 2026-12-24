@@ -12,7 +12,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/background"
+	"github.com/grantstephens/gather/internal/background"
 )
 
 var subjectActorPath = regexp.MustCompile(`/ap/actor/(place|town)/([^/#?]+)$`)

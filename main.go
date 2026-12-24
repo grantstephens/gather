@@ -7,9 +7,9 @@ import (
 
 	"github.com/pocketbase/pocketbase"
 
-	"gather/instance"
-	"gather/internal/recurrence"
-	_ "gather/migrations"
+	"github.com/grantstephens/gather/instance"
+	"github.com/grantstephens/gather/internal/recurrence"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func main() {

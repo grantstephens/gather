@@ -4,7 +4,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	m "github.com/pocketbase/pocketbase/migrations"
 
-	"gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/recurrence"
 )
 
 // Recurring events are now expanded in the server's local timezone, so

@@ -7,7 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 // A series that began in the past but still has dates to come is upcoming: its

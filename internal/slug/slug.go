@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"gather/internal/textutil"
+	"github.com/grantstephens/gather/internal/textutil"
 )
 
 var nonAlphanumeric = regexp.MustCompile(`[^a-z0-9]+`)

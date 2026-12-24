@@ -9,7 +9,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 type picksEvent struct {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/safehttp"
+	"github.com/grantstephens/gather/internal/safehttp"
 )
 
 // transport carries every request to a URL that came from outside. Tests swap

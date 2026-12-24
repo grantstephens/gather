@@ -7,8 +7,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/testutil"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 // Server-rendered times are in the site's zone, whatever zone the process is in.

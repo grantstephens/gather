@@ -5,7 +5,7 @@ import (
 	"html"
 	"strings"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/pocketbase/core"
 )

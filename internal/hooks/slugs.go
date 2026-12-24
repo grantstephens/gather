@@ -1,7 +1,7 @@
 package hooks
 
 import (
-	"gather/internal/slug"
+	"github.com/grantstephens/gather/internal/slug"
 
 	"github.com/pocketbase/pocketbase/core"
 )

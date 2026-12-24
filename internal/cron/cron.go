@@ -3,9 +3,9 @@ package cron
 import (
 	"time"
 
-	"gather/internal/activitypub"
-	"gather/internal/background"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/activitypub"
+	"github.com/grantstephens/gather/internal/background"
+	"github.com/grantstephens/gather/internal/tz"
 	dbx "github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )

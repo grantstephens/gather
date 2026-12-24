@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/api"
-	"gather/internal/recurrence"
-	"gather/internal/seo"
+	"github.com/grantstephens/gather/internal/api"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/seo"
 
 	"github.com/pocketbase/pocketbase/core"
 )

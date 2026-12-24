@@ -8,8 +8,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/recurrence"
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 func TestMain(m *testing.M) {

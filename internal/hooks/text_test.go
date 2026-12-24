@@ -6,13 +6,13 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gather/internal/api"
-	"gather/internal/hooks"
-	"gather/internal/textutil"
+	"github.com/grantstephens/gather/internal/api"
+	"github.com/grantstephens/gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/textutil"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func newEvent(t *testing.T, app core.App, title, description string) *core.Record {

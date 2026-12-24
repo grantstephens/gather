@@ -7,7 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 func BenchmarkGenerateSitemap(b *testing.B) {

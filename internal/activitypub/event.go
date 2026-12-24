@@ -13,9 +13,9 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/recurrence"
-	"gather/internal/textutil"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/textutil"
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 const defaultTimezone = "Europe/London"

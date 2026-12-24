@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"gather/internal/background"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/background"
+	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"

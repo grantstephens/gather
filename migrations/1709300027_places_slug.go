@@ -1,7 +1,7 @@
 package migrations
 
 import (
-	"gather/internal/slug"
+	"github.com/grantstephens/gather/internal/slug"
 
 	"github.com/pocketbase/pocketbase/core"
 	m "github.com/pocketbase/pocketbase/migrations"
