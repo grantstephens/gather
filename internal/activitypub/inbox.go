@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/background"
 )
 
 var ErrUnauthorized = errors.New("unauthorized")
@@ -60,17 +62,17 @@ func HandleInbox(app core.App, baseURL string, r *http.Request) error {
 
 	switch activity.Type {
 	case "Follow":
-		go func() {
+		background.Go(app, func() {
 			if err := handleFollow(app, baseURL, activity); err != nil {
 				app.Logger().Error("ap-inbox: failed to handle Follow", "actor", activity.Actor, "error", err)
 			}
-		}()
+		})
 	case "Undo":
-		go func() {
+		background.Go(app, func() {
 			if err := handleUndo(app, activity); err != nil {
 				app.Logger().Error("ap-inbox: failed to handle Undo", "actor", activity.Actor, "error", err)
 			}
-		}()
+		})
 	default:
 		app.Logger().Info("ap-inbox: ignoring activity type", "type", activity.Type, "actor", activity.Actor)
 	}

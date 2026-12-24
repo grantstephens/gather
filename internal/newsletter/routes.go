@@ -4,11 +4,11 @@ import (
 	"net/http"
 	"time"
 
+	"gather/internal/background"
 	"gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/routine"
 )
 
 // requireAdmin mirrors the check on /api/ap/test-delivery: a superuser or a
@@ -62,7 +62,7 @@ func Register(se *core.ServeEvent, baseURL string) {
 		if pc != nil {
 			// Sent after the response so timing doesn't reveal whether an address
 			// was already known.
-			routine.FireAndForget(func() {
+			background.Go(app, func() {
 				if err := SendConfirmation(app, pc); err != nil {
 					app.Logger().Error("newsletter: confirmation email failed", "error", err)
 				}
@@ -130,22 +130,22 @@ func Register(se *core.ServeEvent, baseURL string) {
 // RegisterCron adds the every-minute send check and the daily purge of stale
 // unconfirmed signups.
 func RegisterCron(app core.App, baseURL string) {
-	if err := app.Cron().Add("newsletter-tick", "* * * * *", func() {
+	if err := app.Cron().Add("newsletter-tick", "* * * * *", background.Tracked(app, func() {
 		// +30s then truncate: a tick landing at 08:59:59.9 still counts as 09:00.
 		at := time.Now().Add(30 * time.Second).Truncate(time.Minute)
 		if _, err := Tick(app, at, tz.Of(app), baseURL); err != nil {
 			app.Logger().Error("newsletter-tick failed", "error", err)
 		}
-	}); err != nil {
+	})); err != nil {
 		app.Logger().Error("newsletter: couldn't register tick job", "error", err)
 	}
-	if err := app.Cron().Add("newsletter-purge", "0 4 * * *", func() {
+	if err := app.Cron().Add("newsletter-purge", "0 4 * * *", background.Tracked(app, func() {
 		if n, err := PurgePending(app, time.Now()); err != nil {
 			app.Logger().Error("newsletter-purge failed", "error", err)
 		} else if n > 0 {
 			app.Logger().Info("newsletter-purge: removed stale unconfirmed signups", "count", n)
 		}
-	}); err != nil {
+	})); err != nil {
 		app.Logger().Error("newsletter: couldn't register purge job", "error", err)
 	}
 }

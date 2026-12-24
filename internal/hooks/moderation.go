@@ -6,6 +6,8 @@ import (
 	"hash/fnv"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/background"
 )
 
 // hashColor returns a deterministic HSL color string derived from the tag name.
@@ -29,7 +31,7 @@ func settingFlag(app core.App, field string, def bool) bool {
 func RegisterModerationHooks(app core.App) {
 	// Backfill colors for any existing tags that have none (non-blocking)
 	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
-		go func() {
+		background.Go(e.App, func() {
 			tags, err := e.App.FindAllRecords("tags")
 			if err == nil {
 				for _, tag := range tags {
@@ -39,7 +41,7 @@ func RegisterModerationHooks(app core.App) {
 					}
 				}
 			}
-		}()
+		})
 		return e.Next()
 	})
 

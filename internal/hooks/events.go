@@ -3,6 +3,7 @@ package hooks
 import (
 	"time"
 
+	"gather/internal/background"
 	"gather/internal/tz"
 
 	"gather/internal/activitypub"
@@ -16,14 +17,14 @@ func queueRelay(app core.App, baseURL string, event *core.Record, activityType s
 	if !activitypub.Enabled(app) {
 		return
 	}
-	go func() {
+	background.Go(app, func() {
 		if err := activitypub.QueueRelayEvent(app, baseURL, event, activityType); err != nil {
 			app.Logger().Error("ap-relay: failed to queue "+activityType, "event_id", event.Id, "error", err)
 		}
 		if err := activitypub.QueueSubjectEvent(app, baseURL, event, activityType); err != nil {
 			app.Logger().Error("ap-subject: failed to queue "+activityType, "event_id", event.Id, "error", err)
 		}
-	}()
+	})
 }
 
 // The Fediverse post for an event goes out a few days before it (see
@@ -36,11 +37,11 @@ func publishToFollowers(app core.App, baseURL string, ev *core.Record) {
 	if !activitypub.Enabled(app) {
 		return
 	}
-	go func() {
+	background.Go(app, func() {
 		if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), tz.Of(app)); err != nil {
 			app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
 		}
-	}()
+	})
 }
 
 // updateFollowers sends an Update when followers have the post, and otherwise
@@ -49,7 +50,7 @@ func updateFollowers(app core.App, baseURL string, ev *core.Record) {
 	if !activitypub.Enabled(app) {
 		return
 	}
-	go func() {
+	background.Go(app, func() {
 		if !activitypub.IsPosted(app, ev.Id) {
 			if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), tz.Of(app)); err != nil {
 				app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
@@ -59,7 +60,7 @@ func updateFollowers(app core.App, baseURL string, ev *core.Record) {
 		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Update", tz.Of(app))); err != nil {
 			app.Logger().Error("ap: failed to queue Update activity", "event_id", ev.Id, "error", err)
 		}
-	}()
+	})
 }
 
 // deleteFromFollowers sends a Delete only if followers have the post.
@@ -67,7 +68,7 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 	if !activitypub.Enabled(app) {
 		return
 	}
-	go func() {
+	background.Go(app, func() {
 		if !activitypub.IsPosted(app, ev.Id) && ev.GetDateTime("ap_posted_at").IsZero() {
 			return
 		}
@@ -79,7 +80,7 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 				app.Logger().Error("ap: failed to clear posted marker", "event_id", ev.Id, "error", err)
 			}
 		}
-	}()
+	})
 }
 
 func RegisterEventHooks(app core.App, baseURL string) {

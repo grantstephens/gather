@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/background"
 )
 
 // The relay actor (relay@host, type Application) exists because Mobilizon only lists
@@ -61,17 +63,17 @@ func HandleRelayInbox(app core.App, baseURL string, r *http.Request) error {
 
 	switch a.Type {
 	case "Follow":
-		go func() {
+		background.Go(app, func() {
 			if err := handleRelayFollow(app, baseURL, a, data); err != nil {
 				app.Logger().Error("ap-relay: failed to handle Follow", "actor", a.Actor, "error", err)
 			}
-		}()
+		})
 	case "Undo":
-		go func() {
+		background.Go(app, func() {
 			if err := handleRelayUndo(app, a); err != nil {
 				app.Logger().Error("ap-relay: failed to handle Undo", "actor", a.Actor, "error", err)
 			}
-		}()
+		})
 	default:
 		app.Logger().Info("ap-relay: ignoring activity type", "type", a.Type, "actor", a.Actor)
 	}
