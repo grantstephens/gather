@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/gif"
-	"image/jpeg"
-	"image/png"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -47,7 +45,7 @@ func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension in
 
 	// Animated GIF: reject
 	if format == "gif" {
-		isAnimated, err := isAnimatedGIF(bytes.NewReader(buf.Bytes()))
+		isAnimated, err := IsAnimatedGIF(bytes.NewReader(buf.Bytes()))
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to check GIF animation: %w", err)
 		}
@@ -56,21 +54,9 @@ func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension in
 		}
 	}
 
-	// Decode source image
-	var img image.Image
-	reader := bytes.NewReader(buf.Bytes())
-
-	switch format {
-	case "jpeg":
-		img, err = jpeg.Decode(reader)
-	case "png":
-		img, err = png.Decode(reader)
-	case "gif":
-		img, err = gif.Decode(reader)
-	default:
-		return nil, "", fmt.Errorf("unsupported image format: %s", format)
-	}
-
+	// Decode source image, turned as its EXIF orientation says: the WebP copy
+	// carries no EXIF.
+	img, err := imaging.Decode(bytes.NewReader(buf.Bytes()), imaging.AutoOrientation(true))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}
@@ -138,8 +124,8 @@ func detectImageFormat(file io.Reader) (string, error) {
 	return "", errors.New("unsupported or unrecognized image format")
 }
 
-// isAnimatedGIF checks if a GIF image is animated
-func isAnimatedGIF(file io.Reader) (bool, error) {
+// IsAnimatedGIF reports whether a GIF has more than one frame
+func IsAnimatedGIF(file io.Reader) (bool, error) {
 	gif, err := gif.DecodeAll(file)
 	if err != nil {
 		return false, fmt.Errorf("failed to decode GIF: %w", err)
