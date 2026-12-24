@@ -306,7 +306,8 @@ func main() {
 			if err != nil {
 				return err
 			}
-			if _, err := access.Event(se.App, info, id); err != nil {
+			event, err := access.Event(se.App, info, id)
+			if err != nil {
 				return re.NotFoundError("Event not found", err)
 			}
 			data, err := ical.GenerateSingleEvent(se.App, baseURL, id)
@@ -314,7 +315,12 @@ func main() {
 				return re.NotFoundError("Event not found", err)
 			}
 			re.Response.Header().Set("Content-Type", "text/calendar")
-			re.Response.Header().Set("Cache-Control", "public, max-age=300, stale-while-revalidate=60, stale-if-error=3600")
+			// only staff can see an unpublished event, so no cache may keep a copy
+			cacheControl := "private, no-store"
+			if event.GetString("status") == "published" {
+				cacheControl = "public, max-age=300, stale-while-revalidate=60, stale-if-error=3600"
+			}
+			re.Response.Header().Set("Cache-Control", cacheControl)
 			return re.Blob(200, "text/calendar", data)
 		})
 
