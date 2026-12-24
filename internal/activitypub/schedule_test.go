@@ -18,6 +18,7 @@ var london = func() *time.Location {
 }()
 
 func TestPostAtIsNineAmLeadDaysBeforeTheEventDay(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 12, 19, 19, 30, 0, 0, london)
 	want := time.Date(2026, 12, 16, 9, 0, 0, 0, london)
 	if got := PostAt(start, 3, london); !got.Equal(want) {
@@ -31,6 +32,7 @@ func TestPostAtIsNineAmLeadDaysBeforeTheEventDay(t *testing.T) {
 }
 
 func TestDueNow(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 12, 19, 19, 30, 0, 0, london)
 	cases := []struct {
 		name string
@@ -109,6 +111,7 @@ func queuedActivityTypes(t *testing.T, app core.App) []string {
 }
 
 func TestAnnounceEventStampsOnceAndQueuesOneCreate(t *testing.T) {
+	t.Parallel()
 	app := scheduleFixture(t, 3)
 	defer app.Cleanup()
 	ev := mkScheduledEvent(t, app, "Gig", time.Now().Add(48*time.Hour), "published")
@@ -131,6 +134,7 @@ func TestAnnounceEventStampsOnceAndQueuesOneCreate(t *testing.T) {
 }
 
 func TestPostDueEventsOnlyPostsEventsInsideTheWindow(t *testing.T) {
+	t.Parallel()
 	app := scheduleFixture(t, 3)
 	defer app.Cleanup()
 	now := time.Date(2026, 12, 16, 10, 0, 0, 0, london) // after 9am on the post day

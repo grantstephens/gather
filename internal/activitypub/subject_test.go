@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grantstephens/gather/internal/background"
+
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
@@ -41,6 +43,7 @@ func actorDoc(t *testing.T, b []byte) map[string]any {
 }
 
 func TestSubjectActorJSON_PlaceIsAGroupWithItsOwnKey(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -65,6 +68,7 @@ func TestSubjectActorJSON_PlaceIsAGroupWithItsOwnKey(t *testing.T) {
 }
 
 func TestSubjectActorJSON_TownIsAGroupNamedAfterTheCity(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -81,6 +85,7 @@ func TestSubjectActorJSON_TownIsAGroupNamedAfterTheCity(t *testing.T) {
 }
 
 func TestSubjectActorJSON_KeyIsGeneratedOnceAndDiffersFromInstanceKey(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	settings := createSettingsWithKeys(t, app)
@@ -106,6 +111,7 @@ func TestSubjectActorJSON_KeyIsGeneratedOnceAndDiffersFromInstanceKey(t *testing
 }
 
 func TestSubjectActorJSON_ConcurrentFirstHitsCreateOneKey(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -128,6 +134,7 @@ func TestSubjectActorJSON_ConcurrentFirstHitsCreateOneKey(t *testing.T) {
 }
 
 func TestSubjectActorJSON_PendingOrMissingIsNotFound(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -152,6 +159,7 @@ func subjectFollow(t *testing.T, app *tests.TestApp, kind, ref, follower string)
 }
 
 func TestSubjectInbox_FollowIsStoredAgainstTheSubjectAndAcceptedByIt(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -164,7 +172,7 @@ func TestSubjectInbox_FollowIsStoredAgainstTheSubjectAndAcceptedByIt(t *testing.
 	if err := subjectFollow(t, app, "place", id, actorSrv.URL); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	f, err := app.FindFirstRecordByFilter("ap_subject_followers", "subject = {:s}", map[string]any{"s": "place:" + id})
 	if err != nil || f.GetString("actor_url") != actorSrv.URL || f.GetString("inbox_url") != inboxSrv.URL {
@@ -180,6 +188,7 @@ func TestSubjectInbox_FollowIsStoredAgainstTheSubjectAndAcceptedByIt(t *testing.
 }
 
 func TestSubjectInbox_DuplicateFollowKeepsOneRow(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -194,7 +203,7 @@ func TestSubjectInbox_DuplicateFollowKeepsOneRow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	time.Sleep(400 * time.Millisecond)
+	background.Wait(app)
 
 	if n, _ := app.CountRecords("ap_subject_followers"); n != 1 {
 		t.Errorf("followers = %d, want 1", n)
@@ -202,6 +211,7 @@ func TestSubjectInbox_DuplicateFollowKeepsOneRow(t *testing.T) {
 }
 
 func TestSubjectInbox_UnknownSubjectIsNotFound(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -213,6 +223,7 @@ func TestSubjectInbox_UnknownSubjectIsNotFound(t *testing.T) {
 }
 
 func TestSubjectInbox_UndoOnlyRemovesThatSubjectsFollow(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -233,7 +244,7 @@ func TestSubjectInbox_UndoOnlyRemovesThatSubjectsFollow(t *testing.T) {
 	if err := HandleSubjectInbox(app, testBase, "place", a, relayInboxRequest(body)); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	left, _ := app.FindRecordsByFilter("ap_subject_followers", "id != ''", "", 0, 0)
 	if len(left) != 1 || left[0].GetString("subject") != "place:"+b {
@@ -256,6 +267,7 @@ func TestSubjectInbox_RejectsBadSignature(t *testing.T) {
 }
 
 func TestProcessDeliveryQueue_SignsWithTheSendingSubjectsKey(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -302,6 +314,7 @@ func TestProcessDeliveryQueue_SignsWithTheSendingSubjectsKey(t *testing.T) {
 }
 
 func TestSubjectCollection_FollowersCountAndOutboxIsAValidEmptyCollection(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -330,6 +343,7 @@ func TestSubjectCollection_FollowersCountAndOutboxIsAValidEmptyCollection(t *tes
 }
 
 func TestWebfingerFor_ResolvesPlaceAndTownButNotPending(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)

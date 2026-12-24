@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grantstephens/gather/internal/tz"
+
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 	"github.com/pocketbase/pocketbase/tools/types"
@@ -48,10 +50,10 @@ func createTag(t *testing.T, app *tests.TestApp, name, status string) *core.Reco
 	return r
 }
 
-func setTimezone(t *testing.T, app *tests.TestApp, tz string) {
+func setLondon(t *testing.T, app *tests.TestApp) {
 	t.Helper()
 	createSettings(t, app, "Test Instance", "")
-	t.Setenv("TZ", tz)
+	tz.Set(app, london)
 }
 
 func TestEventToAPEvent_TimezoneDefaultsToLondonWhenTZUnsetOrInvalid(t *testing.T) {
@@ -90,9 +92,10 @@ func apEvent(t *testing.T, app core.App, ev *core.Record) APEvent {
 }
 
 func TestEventToAPEvent_CoreFields(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	start := time.Date(2026, 7, 4, 18, 30, 0, 0, time.UTC) // 19:30 BST
 	ev := createPublishedEvent(t, app, "Summer Gig", start)
 
@@ -128,9 +131,10 @@ func TestEventToAPEvent_CoreFields(t *testing.T) {
 }
 
 func TestEventToAPEvent_NameIsNotHTMLEscaped(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Rock & Roll <Night>", time.Now().Add(time.Hour))
 
 	if got := apEvent(t, app, ev).Name; got != "Rock & Roll <Night>" {
@@ -139,9 +143,10 @@ func TestEventToAPEvent_NameIsNotHTMLEscaped(t *testing.T) {
 }
 
 func TestEventToAPEvent_CancelledEvent(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Called Off", time.Now().Add(time.Hour))
 	ev.Set("status", "cancelled")
 
@@ -151,9 +156,10 @@ func TestEventToAPEvent_CancelledEvent(t *testing.T) {
 }
 
 func TestEventToAPEvent_EndTime(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	start := time.Date(2026, 1, 10, 19, 0, 0, 0, time.UTC)
 	ev := createPublishedEvent(t, app, "No End", start)
 
@@ -168,9 +174,10 @@ func TestEventToAPEvent_EndTime(t *testing.T) {
 }
 
 func TestEventToAPEvent_LocationUsesFloatCoordinates(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	place := createPlace(t, app, "Whole Degrees Hall", "1 Test St", "Perth", 56, -3, "approved")
 	ev := createPublishedEvent(t, app, "At The Hall", time.Now().Add(time.Hour))
 	ev.Set("place", place.Id)
@@ -200,9 +207,10 @@ func TestEventToAPEvent_LocationUsesFloatCoordinates(t *testing.T) {
 }
 
 func TestEventToAPEvent_NoLocationWithoutApprovedPlace(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 
 	none := createPublishedEvent(t, app, "Nowhere", time.Now().Add(time.Hour))
 	if apEvent(t, app, none).Location != nil {
@@ -218,9 +226,10 @@ func TestEventToAPEvent_NoLocationWithoutApprovedPlace(t *testing.T) {
 }
 
 func TestEventToAPEvent_ContentStripsBoilerplateAndLinksBack(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Talk", time.Now().Add(time.Hour))
 	ev.Set("description", "A good talk.<br><br>Cost: £5<br>Source: https://example.org/talk")
 	ev.Set("slug", "talk-1")
@@ -243,9 +252,10 @@ func TestEventToAPEvent_ContentStripsBoilerplateAndLinksBack(t *testing.T) {
 }
 
 func TestEventToAPEvent_Tags(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	music := createTag(t, app, "live music", "approved")
 	pending := createTag(t, app, "secret", "pending")
 	long := createTag(t, app, strings.Repeat("x", 41), "approved")
@@ -263,9 +273,10 @@ func TestEventToAPEvent_Tags(t *testing.T) {
 }
 
 func TestEventToAPEvent_ImageAttachmentIsNamed(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Pictured", time.Now().Add(time.Hour))
 	ev.Set("image", "poster_abc123.jpg")
 
@@ -285,9 +296,10 @@ func TestEventToAPEvent_ImageAttachmentIsNamed(t *testing.T) {
 }
 
 func TestEventToAPEvent_ContextHasMobilizonTerms(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Ctx", time.Now().Add(time.Hour))
 
 	b, err := json.Marshal(apEvent(t, app, ev))
@@ -338,6 +350,7 @@ func subsetOf(t *testing.T, path string, got, want map[string]any) {
 }
 
 func TestEventToAPEvent_MatchesRealMobilizonShape(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/mobilizon_event.json")
 	if err != nil {
 		t.Fatal(err)
@@ -349,7 +362,7 @@ func TestEventToAPEvent_MatchesRealMobilizonShape(t *testing.T) {
 
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	place := createPlace(t, app, "Golden Hall", "1 Test St", "Perth", 56.39, -3.43, "approved")
 	tag := createTag(t, app, "gig", "approved")
 	ev := createPublishedEvent(t, app, "Golden sample", time.Now().Add(time.Hour))
@@ -394,9 +407,10 @@ func TestEventToAPEvent_MatchesRealMobilizonShape(t *testing.T) {
 }
 
 func TestEventObject_PublishedEventIsServedAsEvent(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Live One", time.Now().Add(time.Hour))
 
 	body, status := EventObject(app, testBase, ev.Id)
@@ -414,9 +428,10 @@ func TestEventObject_PublishedEventIsServedAsEvent(t *testing.T) {
 }
 
 func TestEventObject_CancelledEventIsStillServed(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Called Off", time.Now().Add(time.Hour))
 	ev.Set("status", "cancelled")
 	if err := app.Save(ev); err != nil {
@@ -431,9 +446,10 @@ func TestEventObject_CancelledEventIsStillServed(t *testing.T) {
 }
 
 func TestEventObject_UnavailableEventsAreGoneTombstones(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	draft := createPublishedEvent(t, app, "Not Public", time.Now().Add(time.Hour))
 	draft.Set("status", "draft")
 	if err := app.Save(draft); err != nil {

@@ -16,6 +16,7 @@ Saturday morning at Birnam Arts, you get a free cuppa and a pastry. [Poetry Brun
 **Also on:** [Swan Lake](/event/swan-lake-hmruxf7x) is in Pitlochry on Sunday night.`
 
 func TestPicksIntro(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", 200) // 1000 chars, no sentence end
 	sentences := strings.Repeat("A fairly short sentence here. ", 30)
 	tests := []struct {
@@ -55,6 +56,7 @@ func TestPicksIntro(t *testing.T) {
 }
 
 func TestPicksToNote_LongBlurb(t *testing.T) {
+	t.Parallel()
 	rec := core.NewRecord(core.NewBaseCollection("picks"))
 	rec.Set("title", "Weekend <picks> & more")
 	rec.Set("slug", "weekend-1")

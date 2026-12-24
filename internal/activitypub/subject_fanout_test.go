@@ -52,6 +52,7 @@ func queueSummary(t *testing.T, app core.App) []string {
 }
 
 func TestSubjectEventObject_ServesTheGroupsCopyOnlyForItsOwnPublishedEvents(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -88,6 +89,7 @@ func TestSubjectEventObject_ServesTheGroupsCopyOnlyForItsOwnPublishedEvents(t *t
 // The instance actor sends the activity (it is the event's organizer); the group is what the
 // Event is attributedTo. Mobilizon only sets a group as owner when organizer and group differ.
 func TestQueueSubjectEvent_PlaceFollowerGetsTheInstanceCreatingAPlaceOwnedCopy(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -111,6 +113,7 @@ func TestQueueSubjectEvent_PlaceFollowerGetsTheInstanceCreatingAPlaceOwnedCopy(t
 }
 
 func TestQueueSubjectEvent_TownFollowerGetsATownOwnedCopy(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -133,6 +136,7 @@ func TestQueueSubjectEvent_TownFollowerGetsATownOwnedCopy(t *testing.T) {
 }
 
 func TestQueueSubjectEvent_FollowingPlaceAndTownDeliversOnce(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -155,6 +159,7 @@ func TestQueueSubjectEvent_FollowingPlaceAndTownDeliversOnce(t *testing.T) {
 }
 
 func TestQueueSubjectEvent_UpdateAndDeleteTargetTheGroupsCopy(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{"Update", "Delete"} {
 		app := newTestApp(t)
 		createSettingsWithKeys(t, app)
@@ -180,6 +185,7 @@ func TestQueueSubjectEvent_UpdateAndDeleteTargetTheGroupsCopy(t *testing.T) {
 }
 
 func TestQueueSubjectEvent_NoPlaceOrPendingPlaceQueuesNothing(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -198,6 +204,7 @@ func TestQueueSubjectEvent_NoPlaceOrPendingPlaceQueuesNothing(t *testing.T) {
 }
 
 func TestQueueSubjectEvent_OtherPlacesFollowersAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
