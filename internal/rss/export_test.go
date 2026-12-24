@@ -9,7 +9,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 func newTestApp(t *testing.T) *tests.TestApp {

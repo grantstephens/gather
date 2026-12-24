@@ -7,7 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 // A place or tag page exists only while it has an upcoming event, so the

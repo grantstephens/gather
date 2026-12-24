@@ -1,7 +1,7 @@
 package migrations
 
 import (
-	"gather/internal/textutil"
+	"github.com/grantstephens/gather/internal/textutil"
 
 	"github.com/pocketbase/pocketbase/core"
 	m "github.com/pocketbase/pocketbase/migrations"

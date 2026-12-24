@@ -3,13 +3,13 @@ package hooks_test
 import (
 	"testing"
 
-	"gather/internal/api"
-	"gather/internal/hooks"
-	"gather/internal/slug"
+	"github.com/grantstephens/gather/internal/api"
+	"github.com/grantstephens/gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/slug"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func newPlace(t *testing.T, app core.App, name string, mutate func(*core.Record)) *core.Record {

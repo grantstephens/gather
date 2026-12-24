@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"gather/internal/api"
-	"gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/api"
+	"github.com/grantstephens/gather/internal/hooks"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"

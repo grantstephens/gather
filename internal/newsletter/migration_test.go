@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"gather/internal/api"
+	"github.com/grantstephens/gather/internal/api"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func TestNewsletterSchema(t *testing.T) {

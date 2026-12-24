@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/hooks"
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/testutil"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"

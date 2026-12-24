@@ -7,8 +7,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/recurrence"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 // GenerateHomeShell renders a lightweight HTML fragment mirroring the home page's

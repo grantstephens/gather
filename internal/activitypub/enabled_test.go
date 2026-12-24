@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/testutil"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"

@@ -7,7 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/recurrence"
 )
 
 type RSS struct {

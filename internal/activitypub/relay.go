@@ -9,7 +9,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/background"
+	"github.com/grantstephens/gather/internal/background"
 )
 
 // The relay actor (relay@host, type Application) exists because Mobilizon only lists

@@ -3,7 +3,7 @@ package seo
 import (
 	"time"
 
-	"gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/recurrence"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"

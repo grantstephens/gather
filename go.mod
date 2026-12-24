@@ -1,4 +1,4 @@
-module gather
+module github.com/grantstephens/gather
 
 go 1.27
 

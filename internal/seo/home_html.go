@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"gather/internal/recurrence"
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/pocketbase/core"
 )

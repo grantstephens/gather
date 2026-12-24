@@ -10,7 +10,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 
-	"gather/internal/images"
+	"github.com/grantstephens/gather/internal/images"
 )
 
 // RegisterImageConversionHooks registers hooks to convert uploaded images to WebP

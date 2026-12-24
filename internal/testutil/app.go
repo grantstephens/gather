@@ -7,7 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/tests"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 var (

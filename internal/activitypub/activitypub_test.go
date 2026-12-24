@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/safehttp"
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/safehttp"
+	"github.com/grantstephens/gather/internal/testutil"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"

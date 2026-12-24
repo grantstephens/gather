@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/pocketbase/core"
 )

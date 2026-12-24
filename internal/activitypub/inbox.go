@@ -18,7 +18,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/background"
+	"github.com/grantstephens/gather/internal/background"
 )
 
 var ErrUnauthorized = errors.New("unauthorized")

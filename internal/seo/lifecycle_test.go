@@ -4,11 +4,11 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/api"
+	"github.com/grantstephens/gather/internal/api"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func TestLifecycleOf(t *testing.T) {

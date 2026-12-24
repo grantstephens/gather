@@ -12,8 +12,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/instance"
-	"gather/internal/background"
+	"github.com/grantstephens/gather/instance"
+	"github.com/grantstephens/gather/internal/background"
 )
 
 // Closing a site lets its background work finish with the database first.

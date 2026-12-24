@@ -3,11 +3,11 @@ package seo
 import (
 	"testing"
 
-	"gather/internal/api"
+	"github.com/grantstephens/gather/internal/api"
 
 	"github.com/pocketbase/pocketbase/core"
 
-	_ "gather/migrations"
+	_ "github.com/grantstephens/gather/migrations"
 )
 
 func TestResolvePlace(t *testing.T) {

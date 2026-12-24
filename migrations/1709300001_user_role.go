@@ -13,8 +13,8 @@ func init() {
 		}
 
 		users.Fields.Add(&core.SelectField{
-			Name:     "role",
-			Values:   []string{"user", "editor", "admin"},
+			Name:   "role",
+			Values: []string{"user", "editor", "admin"},
 		})
 		users.Fields.Add(&core.TextField{
 			Name: "display_name",

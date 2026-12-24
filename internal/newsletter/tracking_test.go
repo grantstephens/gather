@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gather/internal/api"
+	"github.com/grantstephens/gather/internal/api"
 
 	"github.com/pocketbase/pocketbase/core"
 )

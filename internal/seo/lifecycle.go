@@ -3,9 +3,9 @@ package seo
 import (
 	"time"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 
-	"gather/internal/recurrence"
+	"github.com/grantstephens/gather/internal/recurrence"
 
 	"github.com/pocketbase/pocketbase/core"
 )

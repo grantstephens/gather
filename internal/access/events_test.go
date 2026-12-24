@@ -6,8 +6,8 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/access"
-	"gather/internal/testutil"
+	"github.com/grantstephens/gather/internal/access"
+	"github.com/grantstephens/gather/internal/testutil"
 )
 
 func TestMain(m *testing.M) {

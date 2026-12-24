@@ -4,9 +4,9 @@ import (
 	"sort"
 	"time"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 
-	"gather/internal/seo"
+	"github.com/grantstephens/gather/internal/seo"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"

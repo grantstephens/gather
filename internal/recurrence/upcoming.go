@@ -8,7 +8,7 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
-	"gather/internal/tz"
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 // Occurrence is one dated instance of an event record.

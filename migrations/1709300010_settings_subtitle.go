@@ -13,8 +13,8 @@ func init() {
 		}
 
 		collection.Fields.Add(&core.TextField{
-			Name:    "subtitle",
-			Max:     60,
+			Name: "subtitle",
+			Max:  60,
 		})
 
 		return app.Save(collection)
