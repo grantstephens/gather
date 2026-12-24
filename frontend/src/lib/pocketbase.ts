@@ -65,6 +65,18 @@ export function listUpcoming(query: { place?: string; tag?: string; page: number
   )
 }
 
+/** Every upcoming event, soonest first, each once at its next date. */
+export async function listAllUpcoming(): Promise<Event[]> {
+  const events: Event[] = []
+  for (let page = 1; ; page++) {
+    const res = await pb.send<{ items: Event[]; totalItems: number }>('/api/events/upcoming', {
+      query: { page, pageSize: 100 },
+    })
+    events.push(...res.items)
+    if (res.items.length === 0 || events.length >= res.totalItems) return events
+  }
+}
+
 export interface Place {
   id: string
   /** Readable URL segment (/place/{slug}); absent on rows from before slugs existed */

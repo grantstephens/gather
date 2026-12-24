@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { route } from 'preact-router'
-import { pb, Event, Place, Tag, canModerate, eventPath, isAdmin } from '../lib/pocketbase'
+import { pb, Event, Place, Tag, canModerate, eventPath, isAdmin, listAllUpcoming } from '../lib/pocketbase'
+import { earliestDate, pickerEvents } from '../lib/picks'
 import { usePageTitle } from '../lib/title'
 import { tagStyle } from '../lib/color'
 import type { PageRecord, PicksRecord } from '../lib/pocketbase'
@@ -71,6 +72,8 @@ export function Admin(_props: Props) {
   const [picksFormError, setPicksFormError] = useState<string | null>(null)
   const [picksSaving, setPicksSaving] = useState(false)
   const [picksEventSearch, setPicksEventSearch] = useState('')
+  const [picksUpcoming, setPicksUpcoming] = useState<Event[] | null>(null)
+  const [picksUpcomingFailed, setPicksUpcomingFailed] = useState(false)
   const [editingPlaceId, setEditingPlaceId] = useState<string | null>(null)
   const [editingTagId, setEditingTagId] = useState<string | null>(null)
   const [tagForm, setTagForm] = useState({ name: '', color: '' })
@@ -212,6 +215,16 @@ export function Admin(_props: Props) {
     }
     loadPicks()
   }, [activeTab, picksLoaded])
+
+  // Fetched afresh each time the form opens, so newly published events show up
+  useEffect(() => {
+    if (!showPicksForm) return
+    setPicksUpcomingFailed(false)
+    listAllUpcoming().then(setPicksUpcoming).catch(err => {
+      console.error('Failed to load upcoming events:', err)
+      setPicksUpcomingFailed(true)
+    })
+  }, [showPicksForm])
 
   useEffect(() => {
     if (activeTab !== 'apikeys' || !isAdmin() || apiKeysLoaded) return
@@ -522,7 +535,8 @@ export function Admin(_props: Props) {
       blurb: post.blurb,
       events: post.events ?? [],
       hidden: post.hidden,
-      start_date: post.start_date ?? '',
+      // a date input only takes YYYY-MM-DD
+      start_date: post.start_date?.slice(0, 10) ?? '',
     })
     setPicksFormError(null)
     setPicksEventSearch('')
@@ -582,17 +596,15 @@ export function Admin(_props: Props) {
     }
   }
 
+  const picksSelected = picks.find(p => p.id === editingPicksId)?.expand?.events ?? []
+
   const handlePicksEventToggle = (eventId: string) => {
     setPicksForm(f => {
       const updated = f.events.includes(eventId)
         ? f.events.filter(id => id !== eventId)
         : [...f.events, eventId]
-      const earliest = allEvents
-        .filter(e => updated.includes(e.id))
-        .map(e => e.start_datetime)
-        .sort()[0]
-      const start_date = earliest ? earliest.slice(0, 10) : f.start_date
-      return { ...f, events: updated, start_date }
+      const listed = pickerEvents(picksUpcoming ?? [], picksSelected, updated, '')
+      return { ...f, events: updated, start_date: earliestDate(listed, updated) || f.start_date }
     })
   }
 
@@ -954,25 +966,21 @@ export function Admin(_props: Props) {
                   onInput={(e) => setPicksEventSearch((e.target as HTMLInputElement).value)}
                 />
                 <div style={{ marginTop: 'var(--space-2)', maxHeight: '300px', overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: '4px', padding: 'var(--space-2)' }}>
-                  {allEvents
-                    .filter(e =>
-                      e.status === 'published' &&
-                      e.title.toLowerCase().includes(picksEventSearch.toLowerCase())
-                    )
-                    .map(event => (
-                      <label key={event.id} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '4px 0', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={picksForm.events.includes(event.id)}
-                          onChange={() => handlePicksEventToggle(event.id)}
-                        />
-                        <span>{event.title}</span>
-                        <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)' }}>
-                          {new Date(event.start_datetime).toLocaleDateString()}
-                        </span>
-                      </label>
-                    ))
-                  }
+                  {picksUpcoming === null ? (
+                    <p class="no-events">{picksUpcomingFailed ? 'Failed to load events.' : 'Loading events...'}</p>
+                  ) : pickerEvents(picksUpcoming, picksSelected, picksForm.events, picksEventSearch).map(event => (
+                    <label key={event.id} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '4px 0', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={picksForm.events.includes(event.id)}
+                        onChange={() => handlePicksEventToggle(event.id)}
+                      />
+                      <span>{event.title}</span>
+                      <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)' }}>
+                        {new Date(event.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                      </span>
+                    </label>
+                  ))}
                 </div>
                 <small>{picksForm.events.length} event{picksForm.events.length !== 1 ? 's' : ''} selected</small>
               </div>
