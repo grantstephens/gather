@@ -932,6 +932,7 @@ For issues, questions, or feature requests:
 ## Changelog
 
 ### Unreleased
+- Fix: a yearly event no longer drops out of listings just after it happens when its next date is 366 days away. Open-ended series now expand up to two years ahead
 - Security fix: `/api/events/expanded/{id}` and `/ics/event/{id}` no longer serve draft, pending or cancelled events to the public
 - New `GET /api/events/upcoming`. Fix: recurring events that began in the past now keep their place and tag pages, and appear in the sitemap and server-rendered listings at their next date
 - `ap_enabled` now gates every ActivityPub route, job and event hook (it used to gate only the picks announcement). Instances that already had ActivityPub keys are switched on by migration
