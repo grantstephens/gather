@@ -6,7 +6,7 @@ import (
 )
 
 // Fix the osm_unique index to exclude zero osm_id and empty osm_type.
-// In SQLite, 0 IS NOT NULL and ” IS NOT NULL, so the previous index
+// In SQLite, 0 IS NOT NULL and '' IS NOT NULL, so the previous index
 // treated default zero values as unique constraints, blocking creation of
 // multiple places that lack real OSM data.
 func init() {
