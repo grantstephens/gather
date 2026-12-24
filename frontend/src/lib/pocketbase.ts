@@ -35,6 +35,17 @@ export function eventPath(event: Pick<Event, 'id' | 'slug'>): string {
   return `/event/${event.slug || event.id}`
 }
 
+/**
+ * One page of upcoming events at a place or with a tag. Each event appears once,
+ * at its next date, including series that began in the past.
+ */
+export function listUpcoming(query: { place?: string; tag?: string; page: number }) {
+  return pb.send<{ items: Event[]; totalItems: number; page: number; perPage: number }>(
+    '/api/events/upcoming',
+    { query: { ...query, pageSize: 50 } },
+  )
+}
+
 export interface Place {
   id: string
   /** Readable URL segment (/place/{slug}); absent on rows from before slugs existed */

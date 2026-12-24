@@ -3,6 +3,8 @@ package seo
 import (
 	"time"
 
+	"gather/internal/recurrence"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -24,11 +26,13 @@ func AllRecords(app core.App, collection, filter, sort string, params ...dbx.Par
 	}
 }
 
-// upcomingEvents are the published events that have not started yet.
+// upcomingEvents are the published events with a date still to come.
 func upcomingEvents(app core.App, now time.Time) []*core.Record {
-	evs, _ := AllRecords(app, "events",
-		"status = 'published' && start_datetime >= {:now}", "",
-		dbx.Params{"now": now.UTC().Format("2006-01-02 15:04:05")})
+	occurrences, _ := recurrence.Upcoming(app, now, "", nil, 0)
+	evs := make([]*core.Record, len(occurrences))
+	for i, o := range occurrences {
+		evs[i] = o.Record
+	}
 	return evs
 }
 

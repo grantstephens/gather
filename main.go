@@ -793,6 +793,43 @@ func main() {
 			})
 		})
 
+		// Upcoming events at a place or with a tag: each event once, at its next date
+		se.Router.GET("/api/events/upcoming", func(re *core.RequestEvent) error {
+			query := re.Request.URL.Query()
+			var filters []string
+			params := dbx.Params{}
+			if place := query.Get("place"); place != "" {
+				filters = append(filters, "place = {:place}")
+				params["place"] = place
+			}
+			if tag := query.Get("tag"); tag != "" {
+				filters = append(filters, "tags ?~ {:tag}")
+				params["tag"] = tag
+			}
+
+			page := 1
+			if p, err := strconv.Atoi(query.Get("page")); err == nil && p > 0 {
+				page = p
+			}
+			pageSize := 20
+			if ps, err := strconv.Atoi(query.Get("pageSize")); err == nil && ps > 0 && ps <= 100 {
+				pageSize = ps
+			}
+
+			events, total, err := recurrence.ListUpcomingExpanded(se.App, time.Now(), strings.Join(filters, " && "), params, page, pageSize)
+			if err != nil {
+				return re.InternalServerError("Failed to list events", err)
+			}
+
+			re.Response.Header().Set("Cache-Control", "public, max-age=60, stale-while-revalidate=30, stale-if-error=3600")
+			return re.JSON(200, map[string]any{
+				"items":      events,
+				"totalItems": total,
+				"page":       page,
+				"perPage":    pageSize,
+			})
+		})
+
 		// Single event by virtual or real ID
 		se.Router.GET("/api/events/expanded/{id}", func(re *core.RequestEvent) error {
 			id := re.Request.PathValue("id")

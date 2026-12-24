@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { pb, Event, Tag as TagType } from '../lib/pocketbase'
+import { pb, listUpcoming, Event, Tag as TagType } from '../lib/pocketbase'
 import { usePageTitle } from '../lib/title'
 import { EventTimeline } from '../components/EventTimeline'
 import { SkeletonTimeline } from '../components/Skeleton'
@@ -31,19 +31,11 @@ export function Tag({ name }: Props) {
         )
         setTag(tagRecord)
 
-        const now = new Date().toISOString()
-        const eventRecords = await pb.collection('events').getList<Event>(1, 50, {
-          filter: pb.filter('status = "published" && tags.id ?= {:tagId} && start_datetime >= {:now}', {
-            tagId: tagRecord.id,
-            now,
-          }),
-          sort: 'start_datetime',
-          expand: 'place,tags',
-        })
-        setEvents(eventRecords.items)
-        setTotal(eventRecords.totalItems)
+        const upcoming = await listUpcoming({ tag: tagRecord.id, page: 1 })
+        setEvents(upcoming.items)
+        setTotal(upcoming.totalItems)
         setPage(1)
-        setHasMore(eventRecords.totalPages > 1)
+        setHasMore(upcoming.items.length < upcoming.totalItems)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Tag not found')
       } finally {
@@ -58,18 +50,10 @@ export function Tag({ name }: Props) {
     if (!tag) return
     setLoadingMore(true)
     const nextPage = page + 1
-    const now = new Date().toISOString()
-    const more = await pb.collection('events').getList<Event>(nextPage, 50, {
-      filter: pb.filter('status = "published" && tags.id ?= {:tagId} && start_datetime >= {:now}', {
-        tagId: tag.id,
-        now,
-      }),
-      sort: 'start_datetime',
-      expand: 'place,tags',
-    })
+    const more = await listUpcoming({ tag: tag.id, page: nextPage })
     setEvents(prev => [...prev, ...more.items])
     setPage(nextPage)
-    setHasMore(nextPage < more.totalPages)
+    setHasMore(nextPage * more.perPage < more.totalItems)
     setLoadingMore(false)
   }
 

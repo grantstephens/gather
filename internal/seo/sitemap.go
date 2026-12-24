@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"gather/internal/recurrence"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -32,9 +34,8 @@ func GenerateSitemap(app core.App, baseURL string) ([]byte, error) {
 
 	var entries []SitemapEntry
 	var upcoming []*core.Record // a subset of events, so no second query
-	nowSecond := now.Truncate(time.Second)
 	for _, ev := range events {
-		if !ev.GetDateTime("start_datetime").Time().Before(nowSecond) {
+		if _, ok := recurrence.Next(ev, now); ok {
 			upcoming = append(upcoming, ev)
 		}
 		if EventLifecycle(ev, now) == Retired {
