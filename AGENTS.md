@@ -46,7 +46,7 @@ make prod          # Build, setup admin, seed, and start server
 
 ### Testing
 ```bash
-go test -race ./...   # what CI runs; use this, not make test-unit (that target swallows failures)
+go test -race -gcflags=modernc.org/...=-race=false ./...   # what CI runs; use this, not make test-unit (that target swallows failures)
 make test-frontend   # Vitest (frontend/src/**/*.test.ts, node environment, no DOM)
 make test            # unit + frontend + API + Playwright E2E
 ```
@@ -151,7 +151,7 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 ## CI, Releases and Dependencies
 
-- **Workflows** (`.github/workflows/`): `build.yml` (`go test -race ./...`, job `build`), `lint.yml` (golangci-lint + gofumpt, job `golangci-lint`), `docker-publish.yml` (multi-arch image to GHCR), `dependabot-automerge.yml`.
+- **Workflows** (`.github/workflows/`): `build.yml` (`go test -race ./...` with SQLite, `modernc.org`, left uninstrumented for speed, job `build`), `lint.yml` (golangci-lint + gofumpt, job `golangci-lint`), `docker-publish.yml` (multi-arch image to GHCR), `dependabot-automerge.yml`.
 - **`main` is protected**: it requires `build` and `golangci-lint`; admins can still push (GitHub then notes a bypass). Prefer a PR when someone else's work is involved.
 - **Dependabot** groups updates weekly for gomod, npm (`/frontend`), github-actions and docker. Patch/minor PRs auto-merge once the checks pass; any major in a group holds the whole PR for a manual check (for example, run the app and click through). It does not bump the `go` directive in `go.mod`.
 - **Auto-merges don't trigger other workflows** (they use the workflow token), so `docker-publish.yml` also runs weekly and on `workflow_dispatch` to keep `:latest` fresh.
