@@ -119,7 +119,7 @@ func Register(se *core.ServeEvent, baseURL string) {
 		if email == "" {
 			return re.BadRequestError("Your account has no email address.", nil)
 		}
-		pick, err := SendTest(app, email, baseURL, time.Now())
+		pick, err := SendTest(app, email, baseURL, time.Now().In(tz.Of(app)))
 		if err != nil {
 			return re.BadRequestError("Couldn't send the test email: "+err.Error(), nil)
 		}

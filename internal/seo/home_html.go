@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gather/internal/recurrence"
+	"gather/internal/tz"
 
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -54,7 +55,9 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 	}
 
 	// from the start of today, so events that have just begun are still listed
-	today := time.Now().UTC().Truncate(24 * time.Hour)
+	loc := tz.Of(app)
+	year, month, day := time.Now().In(loc).Date()
+	today := time.Date(year, month, day, 0, 0, 0, 0, loc)
 	events, _ := recurrence.Upcoming(app, today, "", nil, 50)
 
 	homeEvents := make([]HomeEvent, 0, len(events))
@@ -67,7 +70,7 @@ func GenerateHomeHTML(app core.App, baseURL string) ([]byte, error) {
 		homeEvents = append(homeEvents, HomeEvent{
 			Slug:      slug,
 			Title:     e.GetString("title"),
-			StartDate: startTime.Format("Monday, 2 January 2006"),
+			StartDate: startTime.In(loc).Format("Monday, 2 January 2006"),
 		})
 	}
 

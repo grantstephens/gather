@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/tz"
 )
 
 type picksEvent struct {
@@ -69,7 +71,7 @@ func GeneratePicksHTML(app core.App, slug, baseURL string) ([]byte, error) {
 		startTime := ev.GetDateTime("start_datetime").Time()
 		dateStr := ""
 		if !startTime.IsZero() {
-			dateStr = startTime.Format("Monday 2 January, 3:04 PM")
+			dateStr = startTime.In(tz.Of(app)).Format("Monday 2 January, 3:04 PM")
 		}
 
 		venue := ""

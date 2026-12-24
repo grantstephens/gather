@@ -60,4 +60,14 @@ func TestPagesUseTheSiteZone(t *testing.T) {
 	if want := "Wednesday 2 June, 7:30 PM NZST"; !strings.Contains(string(html), want) {
 		t.Errorf("place page: missing %q in %s", want, html)
 	}
+	home, err := GenerateHomeHTML(app, "https://example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "Wednesday, 2 June 2027"; !strings.Contains(string(home), want) {
+		t.Errorf("home page: missing %q in %s", want, home)
+	}
+	if got, want := formatEventDate("2027-06-02 07:30:00.000Z", auckland), "Wed, Jun 2 · 7:30 PM"; got != want {
+		t.Errorf("home shell: got %q, want %q", got, want)
+	}
 }
