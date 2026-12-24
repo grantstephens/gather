@@ -14,14 +14,23 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-go@v7
+        id: go
         with:
           go-version-file: go.mod
-          cache: true
-          # A cache key of its own: sharing Lint's, Lint saved first and the
-          # -race build objects were never cached.
-          cache-dependency-path: |
-            go.sum
-            .github/workflows/build.yml
+          # cached below: this one only saves when go.sum changes, so it goes stale
+          cache: false
+
+      # Every push to main saves a fresh cache, and other runs restore the newest.
+      - uses: actions/cache/restore@v6
+        id: go-cache
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-race-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-race-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('go.sum') }}-
+            go-race-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
 
       - uses: actions/setup-node@v7
         with:
@@ -46,3 +55,11 @@ jobs:
       - name: Run backend tests
         # modernc.org is SQLite transpiled to Go: very slow to race-check and not our code
         run: go test -race -gcflags=modernc.org/...=-race=false ./...
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
