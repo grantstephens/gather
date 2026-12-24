@@ -806,6 +806,10 @@ func main() {
 				filters = append(filters, "tags ?~ {:tag}")
 				params["tag"] = tag
 			}
+			if event := query.Get("event"); event != "" {
+				filters = append(filters, "id = {:event}")
+				params["event"] = event
+			}
 
 			page := 1
 			if p, err := strconv.Atoi(query.Get("page")); err == nil && p > 0 {

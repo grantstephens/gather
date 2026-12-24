@@ -30,9 +30,28 @@ export interface Event {
   }
 }
 
-// Returns the URL path for an event, preferring slug over ID
+// Returns the URL path for an event, preferring slug over ID. One date of a
+// series (a virtual ID) links to the series' page with that date.
 export function eventPath(event: Pick<Event, 'id' | 'slug'>): string {
-  return `/event/${event.slug || event.id}`
+  const occurrence = parseVirtualId(event.id)
+  const path = `/event/${event.slug || occurrence?.baseId || event.id}`
+  return occurrence ? `${path}?date=${occurrence.date}` : path
+}
+
+/**
+ * The dates to show for a series: the one asked for (YYYYMMDD) if it is still
+ * on, otherwise the next one. Undefined when the series has none left.
+ */
+export async function findOccurrence(eventId: string, date?: string): Promise<Event | undefined> {
+  if (date) {
+    try {
+      return await pb.send<Event>(`/api/events/expanded/${eventId}__${date}`, {})
+    } catch {
+      // cancelled or not a date of this series
+    }
+  }
+  const next = await pb.send<{ items: Event[] }>('/api/events/upcoming', { query: { event: eventId } })
+  return next.items[0]
 }
 
 /**

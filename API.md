@@ -252,10 +252,10 @@ curl "http://localhost:8090/api/collections/events/records?filter=tags.id%3D%27t
 ### Upcoming Events by Place or Tag
 
 ```http
-GET /api/events/upcoming?place={placeId}&tag={tagId}&page={page}&pageSize={pageSize}
+GET /api/events/upcoming?place={placeId}&tag={tagId}&event={eventId}&page={page}&pageSize={pageSize}
 ```
 
-Published events with a date still to come, soonest first. A recurring event appears once, at its next date, even if the series began in the past. `place` and `tag` are optional record ids; `pageSize` defaults to 20 (maximum 100).
+Published events with a date still to come, soonest first. A recurring event appears once, at its next date, even if the series began in the past. `place`, `tag` and `event` are optional record ids (`event` gives that event's next date); `pageSize` defaults to 20 (maximum 100).
 
 The response has `items`, `totalItems`, `page` and `perPage`.
 

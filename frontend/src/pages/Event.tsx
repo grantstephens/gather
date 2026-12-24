@@ -6,7 +6,7 @@ import { route } from 'preact-router'
 import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 import { hasEnded } from '../lib/lifecycle'
-import { pb, Event as EventType, getImageUrl, canModerate, recurrenceLabel, parseVirtualId } from '../lib/pocketbase'
+import { pb, Event as EventType, getImageUrl, canModerate, recurrenceLabel, parseVirtualId, findOccurrence } from '../lib/pocketbase'
 import { SkeletonEventDetailPage } from '../components/Skeleton'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { usePageTitle } from '../lib/title'
@@ -17,11 +17,14 @@ import './Event.css'
 interface Props {
   path?: string
   id?: string
+  /** ?date=YYYYMMDD: which date of a series was linked */
+  date?: string
   fullHeightDefault?: boolean
 }
 
-export function Event({ id, fullHeightDefault = false }: Props) {
+export function Event({ id, date, fullHeightDefault = false }: Props) {
   const [event, setEvent] = useState<EventType | null>(null)
+  const [occurrence, setOccurrence] = useState<EventType>()
   const [loading, setLoading] = useState(true)
   usePageTitle(event?.title ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -93,6 +96,18 @@ export function Event({ id, fullHeightDefault = false }: Props) {
     }
     load()
   }, [id])
+
+  // A series' record holds its first date; show the linked or next one instead.
+  // Only the dates shown change: actions still apply to the record itself.
+  useEffect(() => {
+    setOccurrence(undefined)
+    if (!event?.recurrence_rule) return
+    let stale = false
+    findOccurrence(event.id, date)
+      .then(found => { if (!stale) setOccurrence(found) })
+      .catch(console.error)
+    return () => { stale = true }
+  }, [event?.id, event?.start_datetime, event?.recurrence_rule, event?.recurrence_exceptions, date])
 
   // Realtime SSE subscription for the specific event record
   useEffect(() => {
@@ -196,8 +211,9 @@ export function Event({ id, fullHeightDefault = false }: Props) {
     return <div class="error">{error || 'Event not found'}</div>
   }
 
-  const startDate = new Date(event.start_datetime)
-  const endDate = event.end_datetime ? new Date(event.end_datetime) : null
+  const shown = occurrence ?? event
+  const startDate = new Date(shown.start_datetime)
+  const endDate = shown.end_datetime ? new Date(shown.end_datetime) : null
   // Full-height images use width-only thumbs so the image isn't cropped.
   const fullHeightImage = isFullHeight(event.image_display, fullHeightDefault)
   const imageUrl = getImageUrl(event, fullHeightImage ? '800x0' : '800x600')
@@ -227,7 +243,7 @@ export function Event({ id, fullHeightDefault = false }: Props) {
           )}
           <h1>{event.title}</h1>
           <div class="event-meta">
-            <time class="event-datetime" dateTime={event.start_datetime}>
+            <time class="event-datetime" dateTime={shown.start_datetime}>
               {format(startDate, 'EEEE, MMMM d, yyyy · h:mm a')}
               {endDate && ` - ${format(endDate, 'h:mm a')}`}
             </time>

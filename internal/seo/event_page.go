@@ -152,6 +152,25 @@ func dateRangeText(start, end time.Time) string {
 	return s + " – " + longDateTime(end)
 }
 
+// atNextDate returns a series moved to its next date, which is what its page
+// should say rather than the date it began. Other events, and series with no
+// dates left, are returned as they are.
+func atNextDate(event *core.Record, now time.Time) *core.Record {
+	if event.GetString("recurrence_rule") == "" {
+		return event
+	}
+	next, ok := recurrence.Next(event, now)
+	if !ok {
+		return event
+	}
+	moved := event.Clone()
+	moved.Set("start_datetime", next.UTC())
+	if end := event.GetDateTime("end_datetime").Time(); !end.IsZero() {
+		moved.Set("end_datetime", next.Add(end.Sub(event.GetDateTime("start_datetime").Time())).UTC())
+	}
+	return moved
+}
+
 // BuildEventPage gathers everything the event page shows. Links to a place or
 // tag are only emitted when that page exists (has upcoming events); otherwise
 // the name is plain text, so crawlers are never sent to a 404.
@@ -164,6 +183,8 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		}
 		hidePicks = !settings.GetBool("weekend_picks_enabled")
 	}
+	state := EventLifecycle(event, now)
+	event = atNextDate(event, now)
 	start := event.GetDateTime("start_datetime").Time()
 	end := event.GetDateTime("end_datetime").Time()
 	title := event.GetString("title")
@@ -172,7 +193,7 @@ func BuildEventPage(app core.App, event *core.Record, baseURL string, now time.T
 		Title: title, InstanceName: instanceName, BaseURL: baseURL, HidePicks: hidePicks,
 		URL:         eventPageURL(baseURL, event),
 		Description: stripMarkdown(event.GetString("description")),
-		State:       EventLifecycle(event, now),
+		State:       state,
 		Cost:        event.GetString("cost"), BookingURL: event.GetString("source_url"),
 	}
 	if !start.IsZero() {
