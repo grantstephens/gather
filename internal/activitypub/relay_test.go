@@ -278,7 +278,7 @@ func TestFetchPublicKey_AcceptsPKCS1KeysLikeMobilizonPublishes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetchPublicKey: %v", err)
 	}
-	if got.N.Cmp(priv.N) != 0 {
+	if got.key.N.Cmp(priv.N) != 0 {
 		t.Error("parsed key differs from the published one")
 	}
 }
@@ -297,7 +297,7 @@ func TestVerifyHTTPSignature_HostHeaderComesFromRequestHost(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	body := []byte(`{"type":"Follow"}`)
+	body := []byte(`{"type":"Follow","actor":"` + srv.URL + `"}`)
 	req := httptest.NewRequest("POST", "https://example.com/ap/relay/inbox", strings.NewReader(string(body)))
 	if err := signRequest(req, priv, srv.URL+"#main-key", body); err != nil {
 		t.Fatal(err)

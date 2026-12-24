@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,12 +27,18 @@ var ErrUnauthorized = errors.New("unauthorized")
 
 type cachedKey struct {
 	key       *rsa.PublicKey
+	owner     string // the actor the key speaks for
 	fetchedAt time.Time
 }
 
 var keyCache sync.Map // map[string]*cachedKey
 
-const keyCacheTTL = 5 * time.Minute
+const (
+	keyCacheTTL = 5 * time.Minute
+	// maxSignatureAge bounds how long a captured request stays replayable.
+	maxSignatureAge = 12 * time.Hour
+	maxRemoteDoc    = 1 << 20
+)
 
 // signatureVerifier can be replaced in tests to skip HTTP signature checking.
 var signatureVerifier = verifyHTTPSignature
@@ -93,6 +101,19 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 		return fmt.Errorf("missing keyId in Signature header")
 	}
 	headersList := strings.Fields(params["headers"])
+	// Anything left out of the signature can be changed by whoever replays it.
+	for _, h := range []string{"(request-target)", "host", "date", "digest"} {
+		if !slices.Contains(headersList, h) {
+			return fmt.Errorf("signature does not cover %s", h)
+		}
+	}
+	sent, err := http.ParseTime(r.Header.Get("Date"))
+	if err != nil || time.Since(sent).Abs() > maxSignatureAge {
+		return fmt.Errorf("date %q is missing or too far from now", r.Header.Get("Date"))
+	}
+	if err := checkDigest(r.Header.Get("Digest"), body); err != nil {
+		return err
+	}
 	sigBytes, err := base64.StdEncoding.DecodeString(params["signature"])
 	if err != nil {
 		return fmt.Errorf("decode signature: %w", err)
@@ -104,16 +125,6 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 		switch h {
 		case "(request-target)":
 			parts = append(parts, fmt.Sprintf("(request-target): post %s", r.URL.RequestURI()))
-		case "digest":
-			digest := r.Header.Get("Digest")
-			// Also verify the digest matches the body
-			if strings.HasPrefix(digest, "SHA-256=") {
-				expected := "SHA-256=" + base64.StdEncoding.EncodeToString(func() []byte { h := sha256.Sum256(body); return h[:] }())
-				if digest != expected {
-					return fmt.Errorf("digest mismatch")
-				}
-			}
-			parts = append(parts, fmt.Sprintf("digest: %s", digest))
 		case "host":
 			// net/http moves Host out of r.Header into r.Host
 			parts = append(parts, fmt.Sprintf("host: %s", r.Host))
@@ -123,17 +134,41 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 	}
 	signedString := strings.Join(parts, "\n")
 
-	pubKey, err := fetchPublicKey(app, baseURL, keyID)
+	remote, err := fetchPublicKey(app, baseURL, keyID)
 	if err != nil {
 		return fmt.Errorf("fetch public key for %s: %w", keyID, err)
 	}
 
 	hashed := sha256.Sum256([]byte(signedString))
-	if err := rsa.VerifyPKCS1v15(pubKey, crypto.SHA256, hashed[:], sigBytes); err != nil {
+	if err := rsa.VerifyPKCS1v15(remote.key, crypto.SHA256, hashed[:], sigBytes); err != nil {
 		return fmt.Errorf("signature verification failed: %w", err)
 	}
 
+	// A valid signature only proves who sent it, not who the activity says did it.
+	var activity struct {
+		Actor string `json:"actor"`
+	}
+	if err := json.Unmarshal(body, &activity); err != nil {
+		return fmt.Errorf("parse activity: %w", err)
+	}
+	if activity.Actor != remote.owner {
+		return fmt.Errorf("key %s does not belong to actor %q", keyID, activity.Actor)
+	}
+
 	return nil
+}
+
+// checkDigest requires a SHA-256 Digest header matching the body.
+func checkDigest(header string, body []byte) error {
+	sum := sha256.Sum256(body)
+	want := base64.StdEncoding.EncodeToString(sum[:])
+	for _, d := range strings.Split(header, ",") {
+		alg, value, _ := strings.Cut(strings.TrimSpace(d), "=")
+		if strings.EqualFold(alg, "SHA-256") && value == want {
+			return nil
+		}
+	}
+	return errors.New("digest missing or mismatched")
 }
 
 // parseSignatureHeader parses `key="value",key="value"` into a map.
@@ -153,15 +188,15 @@ func parseSignatureHeader(header string) map[string]string {
 	return params
 }
 
-// fetchPublicKey retrieves and parses an RSA public key from a remote actor's keyId URL.
+// fetchPublicKey retrieves an RSA public key and its owner from a remote actor's keyId URL.
 // Results are cached for keyCacheTTL to avoid hammering remote servers on every inbox request.
 // Only public addresses are contacted.
-func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error) {
+func fetchPublicKey(app core.App, baseURL, keyID string) (*cachedKey, error) {
 	// Check cache first
 	if cached, ok := keyCache.Load(keyID); ok {
 		ck := cached.(*cachedKey)
 		if time.Since(ck.fetchedAt) < keyCacheTTL {
-			return ck.key, nil
+			return ck, nil
 		}
 		// Expired — delete and re-fetch
 		keyCache.Delete(keyID)
@@ -195,10 +230,11 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error)
 
 	var actor struct {
 		PublicKey struct {
+			Owner        string `json:"owner"`
 			PublicKeyPem string `json:"publicKeyPem"`
 		} `json:"publicKey"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&actor); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxRemoteDoc)).Decode(&actor); err != nil {
 		return nil, fmt.Errorf("decode key JSON: %w", err)
 	}
 
@@ -223,8 +259,21 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*rsa.PublicKey, error)
 		}
 	}
 
-	keyCache.Store(keyID, &cachedKey{key: rsaKey, fetchedAt: time.Now()})
-	return rsaKey, nil
+	// A server can only vouch for its own actors. Compared against the URL that
+	// actually answered, so a redirect cannot borrow the keyId's origin.
+	served := *resp.Request.URL
+	served.Fragment = ""
+	owner := actor.PublicKey.Owner
+	if owner == "" {
+		owner = served.String()
+	}
+	if u, err := url.Parse(owner); err != nil || u.Scheme != served.Scheme || !strings.EqualFold(u.Host, served.Host) {
+		return nil, fmt.Errorf("key %s claims an owner on another server: %q", keyID, owner)
+	}
+
+	ck := &cachedKey{key: rsaKey, owner: owner, fetchedAt: time.Now()}
+	keyCache.Store(keyID, ck)
+	return ck, nil
 }
 
 // followMu serialises the find-or-create of a follower row.
@@ -341,7 +390,7 @@ func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
 		} `json:"endpoints"`
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&actor); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxRemoteDoc)).Decode(&actor); err != nil {
 		return nil, fmt.Errorf("decode actor JSON: %w", err)
 	}
 
