@@ -212,6 +212,8 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
   }
 
   const shown = occurrence ?? event
+  // The date on screen, when it is one date of a series.
+  const occurrenceId = occurrence && parseVirtualId(occurrence.id)
   const startDate = new Date(shown.start_datetime)
   const endDate = shown.end_datetime ? new Date(shown.end_datetime) : null
   // Full-height images use width-only thumbs so the image isn't cropped.
@@ -298,23 +300,21 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
               <a href={`/edit/${parseVirtualId(event.id)?.baseId || event.id}`} class="btn btn-secondary" data-umami-event="event-edit-click">
                 Edit
               </a>
-              {parseVirtualId(event.id) && (
+              {occurrenceId && (
                 <button
                   class="btn btn-danger"
                   data-umami-event="event-cancel-occurrence"
                   onClick={() => {
-                    const parsed = parseVirtualId(event.id)
-                    if (!parsed) return
+                    const { baseId, date: day } = occurrenceId
                     setConfirmDialog({
-                      message: 'Cancel this occurrence?',
+                      message: `Cancel the date on ${format(startDate, 'EEEE, MMMM d')}?`,
                       onConfirm: async () => {
                         setConfirmDialog(null)
-                        const dateStr = `${parsed.date.slice(0, 4)}-${parsed.date.slice(4, 6)}-${parsed.date.slice(6, 8)}`
                         try {
-                          await fetch(`/api/events/${parsed.baseId}/cancel-occurrence`, {
+                          // pb.send carries the login token and throws if refused
+                          await pb.send(`/api/events/${baseId}/cancel-occurrence`, {
                             method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ date: dateStr }),
+                            body: { date: `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6, 8)}` },
                           })
                           route('/')
                         } catch {
