@@ -97,7 +97,7 @@ make docker-stop      # Stop container
 
 ## Pull Requests and CI
 
-- `main` requires the **build** (`go test -race ./...`) and **golangci-lint** checks.
+- `main` requires the **build** (`go test -race -gcflags=modernc.org/...=-race=false ./...`) and **golangci-lint** checks.
 - Dependabot patch/minor PRs auto-merge once those pass; major bumps wait for a manual check.
 - **Migrations:** number a new one higher than every migration on `origin/main` (`git fetch origin`, then `git ls-tree --name-only origin/main migrations/ | sort | tail -3`), keep it idempotent, and never edit one that has shipped.
 
