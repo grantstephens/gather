@@ -60,11 +60,13 @@ Go code must be [gofumpt](https://github.com/mvdan/gofumpt)-formatted (`make fmt
 
 ### Backend Structure
 
-**main.go**: Entry point that:
-- Initializes PocketBase app
-- Registers custom routes (RSS, iCal, ActivityPub, Webfinger)
-- Sets up hooks for business logic
-- Embeds frontend assets (production) or proxies to Vite (dev mode via `DEV=1` env var)
+**main.go**: Entry point. Reads env vars, initializes the PocketBase app and calls `instance.Register` with the embedded frontend.
+
+**instance/**: Public package that wires one site onto an app, so other programs can host Gather:
+- `Register(app, Config)` adds custom routes (RSS, iCal, ActivityPub, Webfinger) and business logic hooks, and proxies to Vite in dev mode (`DEV=1`)
+- `Open(dataDir, Config)` returns a running site as an `http.Handler`, without the `/_/` dashboard
+
+A process may run many sites, so don't read env vars or `time.Local` outside `main.go`: add a `Config` field, and get the zone with `tz.Of(app)` (`internal/tz`).
 
 **internal/**: Core business logic modules
 - `hooks/`: PocketBase lifecycle hooks
@@ -137,7 +139,7 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 **Dev Mode Detection**: `DEV=1` environment variable switches backend to proxy frontend requests to Vite dev server on :5173
 
-**Timezone**: Times are stored in UTC. Each app has the zone its events happen in: get it with `tz.Of(app)` (`internal/tz`), which falls back to `time.Local`, the zone named by the `TZ` env var. Don't use `time.Local` directly. `recurrence.Expand` takes the zone, matches rules against local dates and returns times in it, so occurrence IDs and `recurrence_exceptions` are local dates; iCal writes recurring events with `TZID`, and `seo` formats readable dates in it. The server refuses to start unless `TZ` is a valid zone (`recurrence.CheckTimezone`). Tests that depend on the zone set `time.Local` and restore it.
+**Timezone**: Times are stored in UTC. Each app has the zone its events happen in (`tz.Of(app)`, falling back to `time.Local`); the `gather` binary sets it from the `TZ` env var. `recurrence.Expand` takes the zone, matches rules against local dates and returns times in it, so occurrence IDs and `recurrence_exceptions` are local dates; iCal writes recurring events with `TZID`, and `seo` formats readable dates in it. The server refuses to start unless `TZ` is a valid zone (`recurrence.CheckTimezone`). Tests that depend on the zone set `time.Local` and restore it.
 
 **Frontend Embedding**: Production builds embed `frontend/dist/` into Go binary via `embed.go`
 
