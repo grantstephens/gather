@@ -2,6 +2,7 @@ package activitypub
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,18 +12,17 @@ import (
 	"testing"
 	"time"
 
+	"gather/internal/safehttp"
 	"gather/internal/testutil"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
 
-// TestMain disables the SSRF guard and HTTP signature verification for the
-// entire test binary so that httptest servers (127.0.0.1) are reachable and
-// unsigned test payloads are accepted. Individual tests that want to verify
-// SSRF behaviour call defaultSSRFCheck directly.
+// TestMain lets requests reach httptest servers on loopback and accepts
+// unsigned test payloads, for the entire test binary.
 func TestMain(m *testing.M) {
-	ssrfCheck = func(string) error { return nil }
+	transport = http.DefaultTransport
 	signatureVerifier = func(_ core.App, _ string, _ *http.Request, _ []byte) error { return nil }
 	code := m.Run()
 	testutil.Cleanup()
@@ -670,36 +670,11 @@ func TestHandleInbox_UnknownActivityIgnored(t *testing.T) {
 
 // ---- SSRF protection tests ----
 
-func TestCheckSSRF_LoopbackRejected(t *testing.T) {
-	for _, addr := range []string{
-		"http://127.0.0.1/actor",
-		"http://127.0.0.1:8080/actor",
-		"http://localhost/actor",
-	} {
-		if err := defaultSSRFCheck(addr); err == nil {
-			t.Errorf("expected SSRF error for %q, got nil", addr)
-		}
-	}
-}
-
-func TestCheckSSRF_PrivateRangesRejected(t *testing.T) {
-	for _, addr := range []string{
-		"http://10.0.0.1/actor",
-		"http://192.168.1.1/actor",
-		"http://172.16.0.1/actor",
-		"http://169.254.169.254/actor", // AWS metadata
-	} {
-		if err := defaultSSRFCheck(addr); err == nil {
-			t.Errorf("expected SSRF error for %q, got nil", addr)
-		}
-	}
-}
-
 func TestFetchPublicKey_SSRFBlocked(t *testing.T) {
-	// Temporarily restore the real SSRF guard (TestMain disables it globally)
-	orig := ssrfCheck
-	ssrfCheck = defaultSSRFCheck
-	defer func() { ssrfCheck = orig }()
+	// Temporarily restore the real transport (TestMain replaces it)
+	orig := transport
+	transport = safehttp.Transport
+	defer func() { transport = orig }()
 
 	app := newTestApp(t)
 	defer app.Cleanup()
@@ -709,8 +684,12 @@ func TestFetchPublicKey_SSRFBlocked(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected SSRF error, got nil")
 	}
-	if !strings.Contains(err.Error(), "private/loopback") {
-		t.Errorf("error should mention private/loopback, got: %v", err)
+	if !errors.Is(err, safehttp.ErrNotPublic) {
+		t.Errorf("want ErrNotPublic, got: %v", err)
+	}
+	err = DeliverActivity(app, Activity{Actor: "https://example.com/ap/actor"}, "http://127.0.0.1:9999/inbox")
+	if !errors.Is(err, safehttp.ErrNotPublic) {
+		t.Errorf("delivery: want ErrNotPublic, got: %v", err)
 	}
 }
 
