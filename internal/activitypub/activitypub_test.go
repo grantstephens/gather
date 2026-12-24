@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grantstephens/gather/internal/background"
 	"github.com/grantstephens/gather/internal/safehttp"
 	"github.com/grantstephens/gather/internal/testutil"
 
@@ -106,6 +107,7 @@ func createPublishedEvent(t *testing.T, app *tests.TestApp, title string, start 
 // ---- actor tests ----
 
 func TestGetActor_Fields(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettings(t, app, "My Community", "Cool events")
@@ -136,6 +138,7 @@ func TestGetActor_Fields(t *testing.T) {
 }
 
 func TestGetActor_Context(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettings(t, app, "Test", "")
@@ -162,6 +165,7 @@ func TestGetActor_Context(t *testing.T) {
 }
 
 func TestGetActor_PublicKeyIncludedWhenSet(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -186,6 +190,7 @@ func TestGetActor_PublicKeyIncludedWhenSet(t *testing.T) {
 }
 
 func TestGetActor_NoPublicKeyWhenNotSet(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettings(t, app, "Test", "")
@@ -203,6 +208,7 @@ func TestGetActor_NoPublicKeyWhenNotSet(t *testing.T) {
 // ---- keypair tests ----
 
 func TestGenerateKeyPair(t *testing.T) {
+	t.Parallel()
 	priv, pub, err := GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
@@ -216,6 +222,7 @@ func TestGenerateKeyPair(t *testing.T) {
 }
 
 func TestParsePrivateKey_RoundTrip(t *testing.T) {
+	t.Parallel()
 	priv, _, err := GenerateKeyPair()
 	if err != nil {
 		t.Fatalf("GenerateKeyPair: %v", err)
@@ -233,6 +240,7 @@ func TestParsePrivateKey_RoundTrip(t *testing.T) {
 }
 
 func TestParsePrivateKey_InvalidPEM(t *testing.T) {
+	t.Parallel()
 	_, err := ParsePrivateKey("not a pem block")
 	if err == nil {
 		t.Error("expected error for invalid PEM")
@@ -240,6 +248,7 @@ func TestParsePrivateKey_InvalidPEM(t *testing.T) {
 }
 
 func TestEnsureKeypair_CreatesKeys(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettings(t, app, "Test", "")
@@ -261,6 +270,7 @@ func TestEnsureKeypair_CreatesKeys(t *testing.T) {
 }
 
 func TestEnsureKeypair_Idempotent(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettings(t, app, "Test", "")
@@ -283,6 +293,7 @@ func TestEnsureKeypair_Idempotent(t *testing.T) {
 // ---- outbox tests ----
 
 func TestGetOutbox_Structure(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -309,6 +320,7 @@ func TestGetOutbox_Structure(t *testing.T) {
 }
 
 func TestGetOutbox_ActivityContext(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createPublishedEvent(t, app, "Outbox Event", time.Now().Add(24*time.Hour))
@@ -341,6 +353,7 @@ func TestGetOutbox_ActivityContext(t *testing.T) {
 }
 
 func TestGetOutbox_ActivityFields(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	start := time.Date(2026, 6, 20, 18, 0, 0, 0, time.UTC)
@@ -369,6 +382,7 @@ func TestGetOutbox_ActivityFields(t *testing.T) {
 }
 
 func TestGetOutbox_NoteFields(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	start := time.Date(2026, 6, 20, 18, 0, 0, 0, time.UTC)
@@ -422,6 +436,7 @@ func TestGetOutbox_NoteFields(t *testing.T) {
 }
 
 func TestGetOutbox_OnlyPublishedEvents(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -458,6 +473,7 @@ func TestGetOutbox_OnlyPublishedEvents(t *testing.T) {
 // ---- webfinger tests ----
 
 func TestHandleWebfinger_ValidResource(t *testing.T) {
+	t.Parallel()
 	data, err := HandleWebfinger("acct:events@example.com", "https://example.com")
 	if err != nil {
 		t.Fatalf("HandleWebfinger: %v", err)
@@ -488,6 +504,7 @@ func TestHandleWebfinger_ValidResource(t *testing.T) {
 }
 
 func TestHandleWebfinger_NonAcctResource(t *testing.T) {
+	t.Parallel()
 	_, err := HandleWebfinger("https://example.com/ap/actor", "https://example.com")
 	if err == nil {
 		t.Error("expected error for non-acct resource")
@@ -495,6 +512,7 @@ func TestHandleWebfinger_NonAcctResource(t *testing.T) {
 }
 
 func TestHandleWebfinger_WrongUsername(t *testing.T) {
+	t.Parallel()
 	_, err := HandleWebfinger("acct:admin@example.com", "https://example.com")
 	if err == nil {
 		t.Error("expected error for unknown username")
@@ -502,6 +520,7 @@ func TestHandleWebfinger_WrongUsername(t *testing.T) {
 }
 
 func TestHandleWebfinger_MissingAt(t *testing.T) {
+	t.Parallel()
 	_, err := HandleWebfinger("acct:eventsexample.com", "https://example.com")
 	if err == nil {
 		t.Error("expected error for missing @ in resource")
@@ -527,6 +546,7 @@ func inboxRequest(body string) *http.Request {
 }
 
 func TestHandleInbox_Follow(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -550,8 +570,7 @@ func TestHandleInbox_Follow(t *testing.T) {
 		t.Fatalf("HandleInbox Follow: %v", err)
 	}
 
-	// Wait for the async goroutine to complete
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	follower, err := app.FindFirstRecordByFilter("ap_followers", "actor_url != ''")
 	if err != nil {
@@ -566,6 +585,7 @@ func TestHandleInbox_Follow(t *testing.T) {
 }
 
 func TestHandleInbox_FollowDeduplicated(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -594,8 +614,7 @@ func TestHandleInbox_FollowDeduplicated(t *testing.T) {
 		t.Fatalf("second Follow: %v", err)
 	}
 
-	// Wait a moment for any goroutines to settle
-	time.Sleep(50 * time.Millisecond)
+	background.Wait(app)
 
 	followers, err := app.FindRecordsByFilter("ap_followers", "id != ''", "", 0, 0)
 	if err != nil {
@@ -607,6 +626,7 @@ func TestHandleInbox_FollowDeduplicated(t *testing.T) {
 }
 
 func TestHandleInbox_UndoFollow(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -629,8 +649,7 @@ func TestHandleInbox_UndoFollow(t *testing.T) {
 		t.Fatalf("Follow: %v", err)
 	}
 
-	// Wait for the Follow goroutine to write the follower record before sending Undo
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	// Then, undo
 	if err := HandleInbox(app, "https://example.com", inboxRequest(fmt.Sprintf(`{
@@ -642,8 +661,7 @@ func TestHandleInbox_UndoFollow(t *testing.T) {
 		t.Fatalf("Undo: %v", err)
 	}
 
-	// Wait for the Undo goroutine to delete the follower record
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	followers, err := app.FindRecordsByFilter("ap_followers", "id != ''", "", 0, 0)
 	if err != nil {
@@ -655,6 +673,7 @@ func TestHandleInbox_UndoFollow(t *testing.T) {
 }
 
 func TestHandleInbox_UnknownActivityIgnored(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -694,6 +713,7 @@ func TestFetchPublicKey_SSRFBlocked(t *testing.T) {
 }
 
 func TestFetchPublicKey_CacheHit(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -738,6 +758,7 @@ func TestFetchPublicKey_CacheHit(t *testing.T) {
 // ---- delivery queue tests ----
 
 func TestQueueDeliveryToFollowers_NoFollowers(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -762,6 +783,7 @@ func TestQueueDeliveryToFollowers_NoFollowers(t *testing.T) {
 }
 
 func TestQueueDeliveryToFollowers_CreatesQueueEntry(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -796,6 +818,7 @@ func TestQueueDeliveryToFollowers_CreatesQueueEntry(t *testing.T) {
 }
 
 func TestQueueDeliveryToFollowers_DeduplicatesSharedInbox(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 
@@ -837,6 +860,7 @@ func TestQueueDeliveryToFollowers_DeduplicatesSharedInbox(t *testing.T) {
 // Remote servers retry Follows, and HandleInbox handles each in its own
 // goroutine, so concurrent Follows from one actor must still make one follower.
 func TestHandleFollow_ConcurrentFollowsMakeOneFollower(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -873,6 +897,7 @@ func TestHandleFollow_ConcurrentFollowsMakeOneFollower(t *testing.T) {
 }
 
 func TestSaveRelayFollower_ConcurrentCallsMakeOneFollower(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 

@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grantstephens/gather/internal/background"
+
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
 )
@@ -56,6 +58,7 @@ func relayInboxRequest(body string) *http.Request {
 }
 
 func TestRelayActorJSON_IsApplicationWithOwnInbox(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -95,6 +98,7 @@ func TestRelayInbox_RejectsBadSignature(t *testing.T) {
 }
 
 func TestRelayInbox_FollowIsPersistedAndAcceptedFromRelay(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -107,7 +111,7 @@ func TestRelayInbox_FollowIsPersistedAndAcceptedFromRelay(t *testing.T) {
 	if err := HandleRelayInbox(app, testBase, relayInboxRequest(body)); err != nil {
 		t.Fatalf("HandleRelayInbox: %v", err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	f, err := app.FindFirstRecordByFilter("ap_relay_followers", "actor_url = {:a}", map[string]any{"a": actorSrv.URL})
 	if err != nil {
@@ -126,6 +130,7 @@ func TestRelayInbox_FollowIsPersistedAndAcceptedFromRelay(t *testing.T) {
 }
 
 func TestRelayInbox_UndoFollowRemovesFollower(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -135,7 +140,7 @@ func TestRelayInbox_UndoFollowRemovesFollower(t *testing.T) {
 	if err := HandleRelayInbox(app, testBase, relayInboxRequest(body)); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(200 * time.Millisecond)
+	background.Wait(app)
 
 	if n, _ := app.CountRecords("ap_relay_followers"); n != 0 {
 		t.Errorf("relay followers = %d, want 0", n)
@@ -143,10 +148,11 @@ func TestRelayInbox_UndoFollowRemovesFollower(t *testing.T) {
 }
 
 func TestQueueRelayEvent_CreateSendsEventThenAnnouncePerInbox(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	// two followers sharing one shared inbox, one with its own
 	addRelayFollower(t, app, "https://a.example/a", "https://a.example/a/inbox", "https://a.example/inbox")
 	addRelayFollower(t, app, "https://a.example/b", "https://a.example/b/inbox", "https://a.example/inbox")
@@ -172,10 +178,11 @@ func TestQueueRelayEvent_CreateSendsEventThenAnnouncePerInbox(t *testing.T) {
 }
 
 func TestQueueRelayEvent_ActorsAndObjects(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	addRelayFollower(t, app, "https://a.example/a", "https://a.example/a/inbox", "")
 	ev := createPublishedEvent(t, app, "Summer Gig", time.Now().Add(48*time.Hour))
 	evID := testBase + "/ap/events/" + ev.Id
@@ -200,10 +207,11 @@ func TestQueueRelayEvent_ActorsAndObjects(t *testing.T) {
 }
 
 func TestQueueRelayEvent_UpdateIsEventOnly(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	addRelayFollower(t, app, "https://a.example/a", "https://a.example/a/inbox", "")
 	ev := createPublishedEvent(t, app, "Summer Gig", time.Now().Add(48*time.Hour))
 
@@ -217,10 +225,11 @@ func TestQueueRelayEvent_UpdateIsEventOnly(t *testing.T) {
 }
 
 func TestQueueRelayEvent_DeleteCarriesOnlyTheID(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	addRelayFollower(t, app, "https://a.example/a", "https://a.example/a/inbox", "")
 	ev := createPublishedEvent(t, app, "Secret Title", time.Now().Add(48*time.Hour))
 
@@ -234,10 +243,11 @@ func TestQueueRelayEvent_DeleteCarriesOnlyTheID(t *testing.T) {
 }
 
 func TestQueueRelayEvent_NoFollowersQueuesNothing(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	setTimezone(t, app, "Europe/London")
+	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Summer Gig", time.Now().Add(48*time.Hour))
 
 	if err := QueueRelayEvent(app, testBase, ev, "Create"); err != nil {
@@ -249,6 +259,7 @@ func TestQueueRelayEvent_NoFollowersQueuesNothing(t *testing.T) {
 }
 
 func TestFetchPublicKey_AcceptsPKCS1KeysLikeMobilizonPublishes(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
@@ -273,6 +284,7 @@ func TestFetchPublicKey_AcceptsPKCS1KeysLikeMobilizonPublishes(t *testing.T) {
 }
 
 func TestVerifyHTTPSignature_HostHeaderComesFromRequestHost(t *testing.T) {
+	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	settings := createSettingsWithKeys(t, app)
@@ -299,6 +311,7 @@ func TestVerifyHTTPSignature_HostHeaderComesFromRequestHost(t *testing.T) {
 }
 
 func TestWebfinger_ResolvesRelay(t *testing.T) {
+	t.Parallel()
 	b, err := HandleWebfinger("acct:relay@example.com", testBase)
 	if err != nil {
 		t.Fatal(err)

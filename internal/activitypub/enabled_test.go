@@ -27,6 +27,7 @@ func gateApp(enabled bool) func(testing.TB) *tests.TestApp {
 }
 
 func TestGateMiddleware(t *testing.T) {
+	t.Parallel()
 	prep := func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) {
 		e.Router.BindFunc(GateMiddleware(app))
 		ok := func(re *core.RequestEvent) error { return re.String(200, "reached") }
