@@ -249,6 +249,8 @@ curl "http://localhost:8090/api/collections/events/records?filter=tags.id%3D%27t
 }
 ```
 
+`GET /api/events/expanded/{id}` (one event, or one date of a series as `{id}__{YYYYMMDD}`) and `GET /ics/event/{id}` follow the same visibility rules: unpublished events are `404` except to editors and admins sending their token.
+
 ### Upcoming Events by Place or Tag
 
 ```http
@@ -930,6 +932,7 @@ For issues, questions, or feature requests:
 ## Changelog
 
 ### Unreleased
+- Security fix: `/api/events/expanded/{id}` and `/ics/event/{id}` no longer serve draft, pending or cancelled events to the public
 - New `GET /api/events/upcoming`. Fix: recurring events that began in the past now keep their place and tag pages, and appear in the sitemap and server-rendered listings at their next date
 - `ap_enabled` now gates every ActivityPub route, job and event hook (it used to gate only the picks announcement). Instances that already had ActivityPub keys are switched on by migration
 - Anonymous submissions and moderation settings are enforced: anonymous event creates return `403` when off, and with moderation off non-staff submissions are published

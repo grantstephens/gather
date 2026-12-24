@@ -21,6 +21,7 @@ import (
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/core"
 
+	"gather/internal/access"
 	"gather/internal/activitypub"
 	"gather/internal/cron"
 	"gather/internal/hooks"
@@ -301,6 +302,13 @@ func main() {
 
 		se.Router.GET("/ics/event/{id}", func(re *core.RequestEvent) error {
 			id := re.Request.PathValue("id")
+			info, err := re.RequestInfo()
+			if err != nil {
+				return err
+			}
+			if _, err := access.Event(se.App, info, id); err != nil {
+				return re.NotFoundError("Event not found", err)
+			}
 			data, err := ical.GenerateSingleEvent(se.App, baseURL, id)
 			if err != nil {
 				return re.NotFoundError("Event not found", err)
@@ -838,16 +846,21 @@ func main() {
 		se.Router.GET("/api/events/expanded/{id}", func(re *core.RequestEvent) error {
 			id := re.Request.PathValue("id")
 
+			info, err := re.RequestInfo()
+			if err != nil {
+				return err
+			}
+
 			baseID, dateStr, isVirtual := recurrence.ParseVirtualID(id)
 			if !isVirtual {
-				record, err := se.App.FindRecordById("events", id)
+				record, err := access.Event(se.App, info, id)
 				if err != nil {
 					return re.NotFoundError("Event not found", err)
 				}
 				return re.JSON(200, recurrence.RecordToExpandedPublic(se.App, record, "", nil))
 			}
 
-			record, err := se.App.FindRecordById("events", baseID)
+			record, err := access.Event(se.App, info, baseID)
 			if err != nil {
 				return re.NotFoundError("Event not found", err)
 			}
