@@ -108,11 +108,25 @@ func TestExpandRespectsMaxHorizon(t *testing.T) {
 		t.Fatalf("Expand failed: %v", err)
 	}
 
-	maxDate := start.AddDate(1, 0, 1)
+	maxDate := rangeStart.Add(MaxHorizon)
 	for _, ts := range times {
 		if ts.After(maxDate) {
 			t.Errorf("Occurrence %v exceeds max horizon %v", ts, maxDate)
 		}
+	}
+}
+
+// The next date of a yearly event is 366 days away when a leap day falls between.
+func TestExpandYearlyAcrossLeapDay(t *testing.T) {
+	start := time.Date(2027, 3, 2, 19, 0, 0, 0, time.UTC)
+
+	times, err := Expand("FREQ=YEARLY", start, start.Add(time.Second), start.AddDate(2, 0, 0), time.UTC)
+	if err != nil {
+		t.Fatalf("Expand failed: %v", err)
+	}
+
+	if len(times) == 0 || !times[0].Equal(start.AddDate(1, 0, 0)) {
+		t.Fatalf("Expected the next occurrence a year on, got %v", times)
 	}
 }
 

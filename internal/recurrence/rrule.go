@@ -8,11 +8,13 @@ import (
 	"github.com/teambition/rrule-go"
 )
 
-// MaxHorizon is the furthest we'll expand a never-ending rule
-const MaxHorizon = 365 * 24 * time.Hour
+// MaxHorizon is the furthest we'll expand a never-ending rule. It covers the two
+// years Next and the event lifecycle look ahead, so a yearly event isn't lost
+// when its next date is 366 days away.
+const MaxHorizon = 2 * 366 * 24 * time.Hour
 
 // Expand returns all occurrence start times for the given RRULE within [rangeStart, rangeEnd).
-// For rules without UNTIL or COUNT, expansion is capped at 1 year from dtstart.
+// For rules without UNTIL or COUNT, expansion is capped at MaxHorizon after rangeStart.
 //
 // Rules are expanded in loc, the zone the events happen in, so
 // BYDAY/BYSETPOS match the calendar day people see and wall-clock times stay
