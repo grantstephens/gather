@@ -10,7 +10,7 @@ import (
 )
 
 // NewsletterOffered reports whether the "What's on this weekend" email is
-// open for signups. main.go wires it to the newsletter package (which imports
+// open for signups. Package instance wires it to the newsletter package (which imports
 // seo, so seo can't import it back); the default is "not offered".
 var NewsletterOffered = func(core.App, string) bool { return false }
 

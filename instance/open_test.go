@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -12,7 +13,36 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"gather/instance"
+	"gather/internal/background"
 )
+
+// Closing a site lets its background work finish with the database first.
+func TestCloseWaitsForBackgroundWork(t *testing.T) {
+	site, err := instance.Open(t.TempDir(), instance.Config{Location: time.UTC, Frontend: fstest.MapFS{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	var queried atomic.Bool
+	background.Go(site.App, func() {
+		<-release
+		_, err := site.App.FindAllRecords("events")
+		queried.Store(err == nil)
+	})
+	time.AfterFunc(50*time.Millisecond, func() { close(release) })
+	if err := site.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !queried.Load() {
+		t.Error("Close returned before the background work had used the database")
+	}
+}
+
+func TestOpenNeedsLocation(t *testing.T) {
+	if _, err := instance.Open(t.TempDir(), instance.Config{Frontend: fstest.MapFS{}}); err == nil {
+		t.Fatal("Open accepted a Config without a Location")
+	}
+}
 
 func open(t *testing.T, zone, baseURL string) *instance.Instance {
 	t.Helper()

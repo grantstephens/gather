@@ -66,13 +66,13 @@ Go code must be [gofumpt](https://github.com/mvdan/gofumpt)-formatted (`make fmt
 - `Register(app, Config)` adds custom routes (RSS, iCal, ActivityPub, Webfinger) and business logic hooks, and proxies to Vite in dev mode (`DEV=1`)
 - `Open(dataDir, Config)` returns a running site as an `http.Handler`, without the `/_/` dashboard
 
-A process may run many sites, so don't read env vars or `time.Local` outside `main.go`: add a `Config` field, and get the zone with `tz.Of(app)` (`internal/tz`).
+A process may run many sites, so don't read env vars or `time.Local` outside `main.go`: add a `Config` field, and get the zone with `tz.Of(app)` (`internal/tz`). Start goroutines that use the app with `background.Go`, and wrap cron jobs in `background.Tracked` (`internal/background`), so closing a site waits for them.
 
 **internal/**: Core business logic modules
 - `hooks/`: PocketBase lifecycle hooks
   - `users.go`: Enforce role defaults on user registration
   - `moderation.go`: Auto-set status, cascade blocking (events can't publish if place/tags pending)
-  - `events.go`: Event hooks (registered from main.go) for AP publishing and the Mobilizon relay; `notifications.go` sends moderator/author emails; `images.go` converts uploads to WebP; `placeslug.go`/`slugs.go` keep slugs unique
+  - `events.go`: Event hooks (registered from instance/register.go) for AP publishing and the Mobilizon relay; `notifications.go` sends moderator/author emails; `images.go` converts uploads to WebP; `placeslug.go`/`slugs.go` keep slugs unique
 - `activitypub/`: Federation support (actor, inbox, outbox, delivery, keys, webfinger)
   - `event.go`: Mobilizon-shaped `Event` serializer and `/ap/events/{id}` (golden-tested against `testdata/mobilizon_event.json`)
   - `relay.go`: `relay@host` actor; Mobilizon follows it to list our events (needs an `Announce`)

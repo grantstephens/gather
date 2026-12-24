@@ -105,7 +105,8 @@ make docker-stop      # Stop container
 
 ### Backend (Go + PocketBase)
 
-- **main.go** — entry point, custom routes, hooks, frontend embedding
+- **main.go** — entry point, environment variables, frontend embedding
+- **instance/** — wires a site onto a PocketBase app: custom routes, hooks, cron
 - **internal/hooks/** — PocketBase lifecycle hooks (users, moderation, image processing)
 - **internal/activitypub/** — federation (actor, inbox, outbox, delivery, keys)
 - **internal/rss/**, **internal/ical/** — feed generation
@@ -146,4 +147,4 @@ make docker-stop      # Stop container
 - **Dev mode**: `DEV=1` env var proxies frontend requests to Vite at :5173
 - **Production**: frontend is embedded into the Go binary via `embed.FS`
 - **Moderation cascade**: events can't publish if their place/tags are still pending
-- **ActivityPub**: hooks in main.go trigger AP delivery when events are published
+- **ActivityPub**: hooks in `internal/hooks/` trigger AP delivery when events are published

@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"gather/internal/activitypub"
+	"gather/internal/background"
 	"gather/internal/tz"
 	dbx "github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -12,7 +13,7 @@ import (
 // Register registers all housekeeping cron jobs on the app.
 func Register(app core.App, baseURL string) {
 	addJob := func(id, spec string, fn func()) {
-		if err := app.Cron().Add(id, spec, fn); err != nil {
+		if err := app.Cron().Add(id, spec, background.Tracked(app, fn)); err != nil {
 			app.Logger().Error("cron: failed to register job", "job", id, "error", err)
 		}
 	}

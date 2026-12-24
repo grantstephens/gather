@@ -23,6 +23,7 @@ import (
 
 	"gather/internal/access"
 	"gather/internal/activitypub"
+	"gather/internal/background"
 	"gather/internal/cron"
 	"gather/internal/hooks"
 	"gather/internal/ical"
@@ -41,7 +42,8 @@ const defaultFavicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 
 type Config struct {
 	// BaseURL is the public URL. Empty falls back to the Application URL setting.
 	BaseURL string
-	// Location is the zone events happen in. Required.
+	// Location is the zone events happen in. Required. A data directory from
+	// before v1.7.0 has to be migrated with this set to the process zone (TZ).
 	Location *time.Location
 	// TrustedProxyHeader carries the client IP when behind a reverse proxy.
 	TrustedProxyHeader string
@@ -49,6 +51,8 @@ type Config struct {
 	Frontend fs.FS
 	// Dev proxies the frontend to Vite and disables compression.
 	Dev bool
+	// LogStdout makes Open print all logs to stdout.
+	LogStdout bool
 }
 
 func init() {
@@ -957,11 +961,11 @@ func Register(app core.App, cfg Config) {
 		newsletter.RegisterCron(se.App, baseURL)
 
 		// ActivityPub delivery worker — every 5 minutes
-		if err := se.App.Cron().Add("ap-delivery", "*/5 * * * *", func() {
+		if err := se.App.Cron().Add("ap-delivery", "*/5 * * * *", background.Tracked(se.App, func() {
 			if activitypub.Enabled(se.App) {
 				activitypub.ProcessDeliveryQueue(se.App)
 			}
-		}); err != nil {
+		})); err != nil {
 			se.App.Logger().Error("cron: failed to register ap-delivery", "error", err)
 		}
 
@@ -1034,7 +1038,7 @@ func Register(app core.App, cfg Config) {
 			if !activitypub.Enabled(se.App) {
 				return re.BadRequestError("ActivityPub is not enabled", nil)
 			}
-			go activitypub.ProcessDeliveryQueue(se.App)
+			background.Go(se.App, func() { activitypub.ProcessDeliveryQueue(se.App) })
 			return re.JSON(200, map[string]any{"status": "processing"})
 		})
 

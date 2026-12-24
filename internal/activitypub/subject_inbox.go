@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
+
+	"gather/internal/background"
 )
 
 var subjectActorPath = regexp.MustCompile(`/ap/actor/(place|town)/([^/#?]+)$`)
@@ -57,17 +59,17 @@ func HandleSubjectInbox(app core.App, baseURL, kind, ref string, r *http.Request
 
 	switch a.Type {
 	case "Follow":
-		go func() {
+		background.Go(app, func() {
 			if err := handleSubjectFollow(app, baseURL, s, a, data); err != nil {
 				app.Logger().Error("ap-subject: failed to handle Follow", "subject", s.Key(), "actor", a.Actor, "error", err)
 			}
-		}()
+		})
 	case "Undo":
-		go func() {
+		background.Go(app, func() {
 			if err := handleSubjectUndo(app, s, a); err != nil {
 				app.Logger().Error("ap-subject: failed to handle Undo", "subject", s.Key(), "actor", a.Actor, "error", err)
 			}
-		}()
+		})
 	}
 	return nil
 }
