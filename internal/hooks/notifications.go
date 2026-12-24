@@ -6,10 +6,11 @@ import (
 	"log"
 	"net/mail"
 	"strings"
-	"time"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/mailer"
+
+	"github.com/grantstephens/gather/internal/tz"
 )
 
 const (
@@ -58,12 +59,13 @@ func emailHTML(body string) string {
 </html>`, appName, body, appName)
 }
 
-func formatEventTime(datetimeStr string) string {
-	t, err := time.Parse(time.RFC3339, datetimeStr)
-	if err != nil {
-		return datetimeStr
+// formatEventTime gives an event's start in the zone it happens in.
+func formatEventTime(app core.App, event core.Record) string {
+	start := event.GetDateTime("start_datetime")
+	if start.IsZero() {
+		return ""
 	}
-	return t.Format(emailTimeFormat)
+	return start.Time().In(tz.Of(app)).Format(emailTimeFormat)
 }
 
 func getSubmitterInfo(app core.App, event core.Record) string {
@@ -133,7 +135,7 @@ func sendApprovalNotification(app core.App, event core.Record, baseURL string) {
 	}
 
 	title := event.GetString("title")
-	startTime := formatEventTime(event.GetString("start_datetime"))
+	startTime := formatEventTime(app, event)
 	slug := event.GetString("slug")
 	eventPath := slug
 	if eventPath == "" {
@@ -215,7 +217,7 @@ func sendModeratorAlert(app core.App, event core.Record, baseURL string) {
 
 	title := event.GetString("title")
 	submitterInfo := getSubmitterInfo(app, event)
-	startTime := formatEventTime(event.GetString("start_datetime"))
+	startTime := formatEventTime(app, event)
 	location := getLocationString(app, event)
 	reviewLink := fmt.Sprintf("%s/admin", baseURL)
 
