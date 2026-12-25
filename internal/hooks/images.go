@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 
+	validation "github.com/pocketbase/ozzo-validation/v4"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 
@@ -15,6 +16,9 @@ import (
 
 // RegisterImageConversionHooks registers hooks to convert uploaded images to WebP
 func RegisterImageConversionHooks(app core.App) {
+	// An animation can't be converted. Refuse it before anything is saved.
+	app.OnRecordValidate("events", "settings").BindFunc(refuseAnimatedGIF)
+
 	// Events collection: image field, no SVG allowed
 	app.OnRecordAfterCreateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
 		return convertAndReplaceImage(e, "image", false)
@@ -37,6 +41,28 @@ func RegisterImageConversionHooks(app core.App) {
 	app.OnFileDownloadRequest().BindFunc(func(e *core.FileDownloadRequestEvent) error {
 		return serveWebPThumbnail(e)
 	})
+}
+
+// refuseAnimatedGIF fails validation of a newly uploaded animated GIF
+func refuseAnimatedGIF(e *core.RecordEvent) error {
+	field := "image"
+	if e.Record.Collection().Name == "settings" {
+		field = "favicon"
+	}
+	for _, file := range e.Record.GetUnsavedFiles(field) {
+		r, err := file.Reader.Open()
+		if err != nil {
+			return err
+		}
+		animated, err := images.IsAnimatedGIF(r)
+		r.Close()
+		// an error means it isn't a readable GIF, which the field's own checks handle
+		if err == nil && animated {
+			return validation.Errors{field: validation.NewError("validation_animated_gif",
+				"Animated GIFs are not supported - please upload a static image")}
+		}
+	}
+	return e.Next()
 }
 
 // convertAndReplaceImage converts saved images to WebP and replaces them
@@ -100,16 +126,6 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	}
 	webpBytes, newFilename, err := images.ConvertToWebP(bytes.NewReader(fileData), filename, 85, maxDimension)
 	if err != nil {
-		// Check if it's an animated GIF
-		if err.Error() == "animated GIFs are not supported" {
-			log.Printf("Animated GIF rejected: %s", filename)
-			// Delete the record
-			if err := e.App.Delete(e.Record); err != nil {
-				log.Printf("Failed to delete record with animated GIF: %v", err)
-			}
-			return errors.New("animated GIFs are not supported - please upload a static image")
-		}
-
 		log.Printf("Image conversion failed for %s: %v", filename, err)
 		return e.Next() // Don't fail the request
 	}
@@ -133,7 +149,7 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	}
 
 	// Pre-generate WebP thumbnails for common sizes
-	thumbSizes := []string{"400x300", "800x600", "100x100", "400x0", "800x0"}
+	thumbSizes := []string{"200x150", "400x300", "800x600", "100x100", "400x0", "800x0"}
 	for _, thumbSize := range thumbSizes {
 		if err := generateAndSaveWebPThumbnail(fs, basePath, newFilename, webpBytes, thumbSize); err != nil {
 			log.Printf("Warning: Failed to generate %s thumbnail for %s: %v", thumbSize, newFilename, err)

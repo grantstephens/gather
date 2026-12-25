@@ -1,13 +1,11 @@
 package images
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
 	"image"
-	"image/gif"
-	"image/jpeg"
-	"image/png"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -47,7 +45,7 @@ func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension in
 
 	// Animated GIF: reject
 	if format == "gif" {
-		isAnimated, err := isAnimatedGIF(bytes.NewReader(buf.Bytes()))
+		isAnimated, err := IsAnimatedGIF(bytes.NewReader(buf.Bytes()))
 		if err != nil {
 			return nil, "", fmt.Errorf("failed to check GIF animation: %w", err)
 		}
@@ -56,21 +54,9 @@ func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension in
 		}
 	}
 
-	// Decode source image
-	var img image.Image
-	reader := bytes.NewReader(buf.Bytes())
-
-	switch format {
-	case "jpeg":
-		img, err = jpeg.Decode(reader)
-	case "png":
-		img, err = png.Decode(reader)
-	case "gif":
-		img, err = gif.Decode(reader)
-	default:
-		return nil, "", fmt.Errorf("unsupported image format: %s", format)
-	}
-
+	// Decode source image, turned as its EXIF orientation says: the WebP copy
+	// carries no EXIF.
+	img, err := imaging.Decode(bytes.NewReader(buf.Bytes()), imaging.AutoOrientation(true))
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}
@@ -138,15 +124,78 @@ func detectImageFormat(file io.Reader) (string, error) {
 	return "", errors.New("unsupported or unrecognized image format")
 }
 
-// isAnimatedGIF checks if a GIF image is animated
-func isAnimatedGIF(file io.Reader) (bool, error) {
-	gif, err := gif.DecodeAll(file)
-	if err != nil {
-		return false, fmt.Errorf("failed to decode GIF: %w", err)
+// IsAnimatedGIF reports whether a GIF has more than one frame. It walks the
+// block structure without decompressing anything, so it costs no memory however
+// large the upload is, and spots an animation even if the file is cut short.
+func IsAnimatedGIF(file io.Reader) (bool, error) {
+	r := bufio.NewReader(file)
+	var header [13]byte // signature and logical screen descriptor
+	if _, err := io.ReadFull(r, header[:]); err != nil {
+		return false, fmt.Errorf("failed to read GIF header: %w", err)
+	}
+	if s := string(header[:6]); s != "GIF87a" && s != "GIF89a" {
+		return false, errors.New("not a GIF")
 	}
 
-	// Animated if more than one frame
-	return len(gif.Image) > 1, nil
+	frames := 0
+	err := skipColorTable(r, header[10])
+	for err == nil {
+		var block byte
+		if block, err = r.ReadByte(); err != nil {
+			break
+		}
+		switch block {
+		case 0x3B: // trailer
+			return false, nil
+		case 0x21: // extension: a label, then data
+			if _, err = r.Discard(1); err == nil {
+				err = skipSubBlocks(r)
+			}
+		case 0x2C: // image descriptor
+			if frames++; frames > 1 {
+				return true, nil
+			}
+			err = skipFrame(r)
+		default:
+			err = fmt.Errorf("unknown block 0x%02x", block)
+		}
+	}
+	return false, fmt.Errorf("failed to read GIF: %w", err)
+}
+
+func skipFrame(r *bufio.Reader) error {
+	var descriptor [9]byte
+	if _, err := io.ReadFull(r, descriptor[:]); err != nil {
+		return err
+	}
+	if err := skipColorTable(r, descriptor[8]); err != nil {
+		return err
+	}
+	if _, err := r.Discard(1); err != nil { // LZW code size
+		return err
+	}
+	return skipSubBlocks(r)
+}
+
+func skipColorTable(r *bufio.Reader, flags byte) error {
+	if flags&0x80 == 0 {
+		return nil
+	}
+	_, err := r.Discard(3 << (flags&7 + 1))
+	return err
+}
+
+// skipSubBlocks skips length-prefixed blocks up to the empty one ending them
+func skipSubBlocks(r *bufio.Reader) error {
+	for {
+		n, err := r.ReadByte()
+		if err != nil || n == 0 {
+			return err
+		}
+		if _, err := r.Discard(int(n)); err != nil {
+			return err
+		}
+	}
 }
 
 // hasTransparency checks if an image has an alpha channel
