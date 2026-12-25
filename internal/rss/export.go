@@ -63,27 +63,17 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		}
 	}
 
-	// Build filter
-	fullFilter := "status = 'published'"
-	if filter != "" {
-		fullFilter += " && " + filter
-	}
-
-	// Get events
-	events, err := app.FindRecordsByFilter(
-		"events",
-		fullFilter,
-		"-start_datetime",
-		50,
-		0,
-	)
+	listed, err := recurrence.Listing(app, time.Now(), filter, nil, 50)
 	if err != nil {
 		return nil, err
 	}
 
 	// Build items
-	items := make([]Item, 0, len(events))
-	for _, event := range events {
+	items := make([]Item, 0, len(listed))
+	for _, o := range listed {
+		event := o.Record
+		// The series' own start, not its next date: feed readers may hide an item
+		// dated in the future, and a series would then stay hidden.
 		pubDate := event.GetDateTime("start_datetime").Time()
 		if pubDate.IsZero() {
 			pubDate = event.GetDateTime("created").Time()

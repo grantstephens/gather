@@ -146,6 +146,27 @@ func TestGenerateFeed_ItemFields(t *testing.T) {
 	}
 }
 
+func TestGenerateFeed_SeriesKeepsFirstDate(t *testing.T) {
+	app := newTestApp(t)
+	defer app.Cleanup()
+
+	start := time.Now().UTC().AddDate(0, 0, -1).Truncate(time.Second)
+	ev := createTestEvent(t, app, "Weekly", "", start, "")
+	ev.Set("recurrence_rule", "FREQ=WEEKLY")
+	if err := app.Save(ev); err != nil {
+		t.Fatalf("save event: %v", err)
+	}
+
+	out, err := GenerateFeed(app, "https://example.com", "")
+	if err != nil {
+		t.Fatalf("GenerateFeed: %v", err)
+	}
+	items := parseRSS(t, out).Channel.Items
+	if len(items) != 1 || items[0].PubDate != start.Format(time.RFC1123Z) {
+		t.Errorf("items = %+v, want one dated %q", items, start.Format(time.RFC1123Z))
+	}
+}
+
 func TestGenerateFeed_SlugUsedInURL(t *testing.T) {
 	app := newTestApp(t)
 	defer app.Cleanup()
