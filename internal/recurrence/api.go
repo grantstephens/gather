@@ -62,6 +62,14 @@ type ExpandedEvent struct {
 	Expand               any    `json:"expand,omitempty"`
 }
 
+// expandRelations loads the places and tags of records with one query each. A
+// relation that can't be loaded is left out of the listing.
+func expandRelations(app core.App, records []*core.Record) {
+	if failed := app.ExpandRecords(records, []string{"place", "tags"}, nil); len(failed) > 0 {
+		app.Logger().Warn("failed to load event relations", "errors", failed)
+	}
+}
+
 // ListExpandedEvents fetches published events in a date range, expanding recurring events.
 func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town string, tagIDs []string, page, pageSize int) ([]ExpandedEvent, int, error) {
 	// Build safe extra filters from discrete params
@@ -161,6 +169,12 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 	offset := min((page-1)*pageSize, total)
 	entries = entries[offset:min(offset+pageSize, total)]
 
+	records := make([]*core.Record, len(entries))
+	for i, e := range entries {
+		records[i] = e.rec
+	}
+	expandRelations(app, records)
+
 	events := make([]ExpandedEvent, len(entries))
 	for i, e := range entries {
 		id := ""
@@ -209,36 +223,33 @@ func RecordToExpandedPublic(app core.App, rec *core.Record, virtualID string, ve
 		}
 	}
 
-	// Expand relations
+	// Expand relations, unless a listing has already loaded them for its page
+	if len(rec.Expand()) == 0 {
+		expandRelations(app, []*core.Record{rec})
+	}
 	expand := make(map[string]any)
-	if placeID := rec.GetString("place"); placeID != "" {
-		if place, err := app.FindRecordById("places", placeID); err == nil {
-			loc := place.GetGeoPoint("location")
-			expand["place"] = map[string]any{
-				"id":       place.Id,
-				"name":     place.GetString("name"),
-				"address":  place.GetString("address"),
-				"city":     place.GetString("city"),
-				"location": map[string]any{"lat": loc.Lat, "lon": loc.Lon},
-				"status":   place.GetString("status"),
-			}
+	if place := rec.ExpandedOne("place"); place != nil {
+		loc := place.GetGeoPoint("location")
+		expand["place"] = map[string]any{
+			"id":       place.Id,
+			"name":     place.GetString("name"),
+			"address":  place.GetString("address"),
+			"city":     place.GetString("city"),
+			"location": map[string]any{"lat": loc.Lat, "lon": loc.Lon},
+			"status":   place.GetString("status"),
 		}
 	}
-	if tagIDs := rec.GetStringSlice("tags"); len(tagIDs) > 0 {
-		var tagList []map[string]any
-		for _, tagID := range tagIDs {
-			if tag, err := app.FindRecordById("tags", tagID); err == nil {
-				tagList = append(tagList, map[string]any{
-					"id":     tag.Id,
-					"name":   tag.GetString("name"),
-					"color":  tag.GetString("color"),
-					"status": tag.GetString("status"),
-				})
+	if tags := rec.ExpandedAll("tags"); len(tags) > 0 {
+		tagList := make([]map[string]any, len(tags))
+		for i, tag := range tags {
+			tagList[i] = map[string]any{
+				"id":     tag.Id,
+				"name":   tag.GetString("name"),
+				"color":  tag.GetString("color"),
+				"status": tag.GetString("status"),
 			}
 		}
-		if len(tagList) > 0 {
-			expand["tags"] = tagList
-		}
+		expand["tags"] = tagList
 	}
 	if len(expand) > 0 {
 		e.Expand = expand
