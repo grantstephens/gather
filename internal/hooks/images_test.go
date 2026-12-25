@@ -39,12 +39,17 @@ func TestAnimatedGIFIsRefusedWithoutLosingTheEvent(t *testing.T) {
 	}
 
 	event := saveEvent(t, app, "published")
-	event.Set("image", upload(t, "party.gif", buf.Bytes()))
-	if err := app.Save(event); err == nil {
-		t.Error("animated GIF was accepted")
-	}
-	if _, err := app.FindRecordById("events", event.Id); err != nil {
-		t.Errorf("the event was deleted: %v", err)
+	for name, data := range map[string][]byte{
+		"whole":     buf.Bytes(),
+		"cut short": buf.Bytes()[:buf.Len()-1],
+	} {
+		event.Set("image", upload(t, "party.gif", data))
+		if err := app.Save(event); err == nil {
+			t.Errorf("%s: animated GIF was accepted", name)
+		}
+		if _, err := app.FindRecordById("events", event.Id); err != nil {
+			t.Fatalf("%s: the event was deleted: %v", name, err)
+		}
 	}
 }
 
