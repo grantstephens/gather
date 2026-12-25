@@ -86,11 +86,13 @@ func GenerateEventJSONLD(app core.App, event *core.Record, baseURL string) ([]by
 		jsonLD.Offers = o
 	}
 
-	// Add end date if it exists, otherwise default to start + 2 hours
-	if endDateTime := event.GetDateTime("end_datetime"); !endDateTime.IsZero() {
-		jsonLD.EndDate = formatDateTime(endDateTime, tz.Of(app))
-	} else if startDateTime := event.GetDateTime("start_datetime"); !startDateTime.IsZero() {
-		jsonLD.EndDate = startDateTime.Time().Add(2 * time.Hour).Format(time.RFC3339)
+	// Use the stored end only if it is after the start, otherwise assume two
+	// hours. An earlier end is a typo or bad import and fails Google's checks.
+	start := event.GetDateTime("start_datetime")
+	if end := event.GetDateTime("end_datetime"); !end.IsZero() && end.Time().After(start.Time()) {
+		jsonLD.EndDate = formatDateTime(end, tz.Of(app))
+	} else if !start.IsZero() {
+		jsonLD.EndDate = start.Time().Add(2 * time.Hour).In(tz.Of(app)).Format(time.RFC3339)
 	}
 
 	// Add location if place exists
