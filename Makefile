@@ -242,10 +242,10 @@ help:
 	@echo "  editor@example.com / editorpassword123 (editor)"
 	@echo "  user@example.com   / userpassword123   (user)"
 
-# Format Go code with gofumpt (go install mvdan.cc/gofumpt@v0.9.2). Shipped migrations are exempt.
+# Format Go code with gofumpt (mise install). Shipped migrations are exempt.
 fmt:
 	git ls-files '*.go' | grep -v '^migrations/' | xargs gofumpt -w
 
-# Lint + format check, same as CI (go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0)
+# Lint + format check, same as CI (mise install; keep the version in step with lint.yml)
 lint:
 	golangci-lint run ./...

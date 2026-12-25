@@ -81,8 +81,9 @@ See `tests/README.md` for more details.
 Go code must be [gofumpt](https://github.com/mvdan/gofumpt)-formatted and pass golangci-lint; CI fails otherwise.
 
 ```bash
-make fmt              # gofumpt (go install mvdan.cc/gofumpt@v0.9.2)
-make lint             # golangci-lint, config in .golangci.yml (v2.15.0)
+mise install          # gofumpt and golangci-lint, versions in .mise.toml
+make fmt              # gofumpt
+make lint             # golangci-lint, config in .golangci.yml
 ```
 
 Shipped migrations under `migrations/` are exempt: never edit them.
