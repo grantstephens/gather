@@ -72,7 +72,9 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 	items := make([]Item, 0, len(listed))
 	for _, o := range listed {
 		event := o.Record
-		pubDate := o.Start
+		// The series' own start, not its next date: feed readers may hide an item
+		// dated in the future, and a series would then stay hidden.
+		pubDate := event.GetDateTime("start_datetime").Time()
 		if pubDate.IsZero() {
 			pubDate = event.GetDateTime("created").Time()
 		}
