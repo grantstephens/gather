@@ -19,7 +19,7 @@ export interface Event {
   collectionId?: string
   base_event_id?: string
   author?: string
-  author_email?: string
+  author_email?: string // only returned to admins and editors
   status: 'draft' | 'pending' | 'published' | 'cancelled'
   recurrence_rule?: string
   recurrence_exceptions?: string

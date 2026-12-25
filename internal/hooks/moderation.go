@@ -33,10 +33,12 @@ func isStaff(e *core.RecordRequestEvent) bool {
 	if e.HasSuperuserAuth() {
 		return true
 	}
-	if e.Auth == nil {
-		return false
-	}
-	role := e.Auth.GetString("role")
+	return e.Auth != nil && staffRole(e.Auth)
+}
+
+// staffRole reports whether a signed-in user is an admin or editor.
+func staffRole(auth *core.Record) bool {
+	role := auth.GetString("role")
 	return role == "admin" || role == "editor"
 }
 
