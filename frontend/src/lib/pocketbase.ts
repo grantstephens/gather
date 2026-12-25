@@ -1,7 +1,17 @@
-import PocketBase, { type BaseModel } from 'pocketbase'
+import PocketBase, { ClientResponseError, type BaseModel } from 'pocketbase'
 import type { WeekStart } from './week'
 
 export const pb = new PocketBase('/')
+
+// PocketBase's own message is only "Failed to create record."; the reason an
+// image was refused is on its field.
+export function saveErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ClientResponseError) {
+    const reason: unknown = err.response.data?.image?.message
+    if (typeof reason === 'string') return reason
+  }
+  return err instanceof Error ? err.message : fallback
+}
 
 // Types for our collections
 export interface Event {

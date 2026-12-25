@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { route } from 'preact-router'
-import { pb, Place, Tag, eventPath, Event as EventType } from '../lib/pocketbase'
+import { pb, Place, Tag, eventPath, saveErrorMessage, Event as EventType } from '../lib/pocketbase'
 import { usePageTitle } from '../lib/title'
 import { PlaceSearch } from '../components/PlaceSearch'
 import { TagPicker } from '../components/TagPicker'
@@ -145,7 +145,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
       }
     } catch (err) {
       console.error('Failed to create event:', err)
-      setError(err instanceof Error ? err.message : 'Failed to create event')
+      setError(saveErrorMessage(err, 'Failed to create event'))
       typeof umami !== 'undefined' && umami.track('submit-server-error', { logged_in: isLoggedIn })
     } finally {
       setSubmitting(false)
@@ -287,7 +287,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
               />
               <label for="image" class="image-upload-label">
                 <span>Choose an image</span>
-                <span class="image-upload-hint">Images auto-converted to WebP (max 20MB, no animated GIFs)</span>
+                <span class="image-upload-hint">Images auto-converted to WebP (max 20MB and 50 megapixels, no animated GIFs)</span>
               </label>
             </div>
           )}

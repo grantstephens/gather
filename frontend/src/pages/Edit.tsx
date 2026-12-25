@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'preact/hooks'
 import { route } from 'preact-router'
-import { pb, Place, Tag, Event as EventType, canModerate, getImageUrl, eventPath } from '../lib/pocketbase'
+import { pb, Place, Tag, Event as EventType, canModerate, getImageUrl, eventPath, saveErrorMessage } from '../lib/pocketbase'
 import { PlaceSearch } from '../components/PlaceSearch'
 import { TagPicker } from '../components/TagPicker'
 import { MarkdownEditor } from '../components/MarkdownEditor'
@@ -163,7 +163,7 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
       route(eventPath(eventData))
     } catch (err) {
       console.error('Failed to update event:', err)
-      setError(err instanceof Error ? err.message : 'Failed to update event')
+      setError(saveErrorMessage(err, 'Failed to update event'))
     } finally {
       setSubmitting(false)
     }
@@ -294,7 +294,7 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
               />
               <label for="image" class="image-upload-label">
                 <span>Choose an image</span>
-                <span class="image-upload-hint">Images auto-converted to WebP (max 20MB, no animated GIFs)</span>
+                <span class="image-upload-hint">Images auto-converted to WebP (max 20MB and 50 megapixels, no animated GIFs)</span>
               </label>
             </div>
           )}
