@@ -113,7 +113,7 @@ interface Event {
   place?: string;                // Place ID (relation)
   online_locations?: object;     // Virtual event details
   tags?: string[];               // Array of tag IDs
-  image?: File;                  // Max 5MB, auto-converted to WebP
+  image?: File;                  // Max 20MB and 50 megapixels, auto-converted to WebP
   image_display?: '' | 'cropped' | 'full'; // Event page image: '' uses the site default (Admin > Settings > full-height images), 'cropped' a wide strip, 'full' the whole image
   author?: string;               // User ID (auto-set if authenticated)
   author_email?: string;         // Required for anonymous submissions
@@ -142,7 +142,7 @@ Authorization: Bearer {token}  # Optional for anonymous
 | `end_datetime` | string | No | ISO 8601 |
 | `place` | string | No | Place ID from `/api/collections/places/records` |
 | `tags` | string[] | No | Array of tag IDs |
-| `image` | File | No | Max 5MB, JPEG/PNG/WebP/GIF |
+| `image` | File | No | Max 20MB and 50 megapixels, JPEG/PNG/WebP/GIF (not animated) |
 | `author_email` | string | Conditional | Required if not authenticated |
 | `status` | string | No | What you ask for. With moderation on (the default), anyone but editors and admins ends up `pending` whatever they send (`draft` is kept). With moderation off, their events are saved as `published` |
 | `image_display` | string | No | `cropped` or `full`; empty uses the site default |

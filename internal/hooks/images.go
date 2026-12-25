@@ -3,6 +3,7 @@ package hooks
 import (
 	"bytes"
 	"errors"
+	"image"
 	"io"
 	"log"
 	"path/filepath"
@@ -14,8 +15,15 @@ import (
 	"github.com/grantstephens/gather/internal/images"
 )
 
+// maxImagePixels bounds the memory spent decoding an upload, since a small file
+// can declare enormous dimensions. 50 megapixel phone cameras fit.
+const maxImagePixels = 50_000_000
+
 // RegisterImageConversionHooks registers hooks to convert uploaded images to WebP
 func RegisterImageConversionHooks(app core.App) {
+	// Every file field, as any of them can be asked for a thumbnail
+	app.OnRecordValidate().BindFunc(refuseHugeImage)
+
 	// An animation can't be converted. Refuse it before anything is saved.
 	app.OnRecordValidate("events", "settings").BindFunc(refuseAnimatedGIF)
 
@@ -41,6 +49,31 @@ func RegisterImageConversionHooks(app core.App) {
 	app.OnFileDownloadRequest().BindFunc(func(e *core.FileDownloadRequestEvent) error {
 		return serveWebPThumbnail(e)
 	})
+}
+
+// refuseHugeImage fails validation of a newly uploaded image too large to
+// process. Only its header is read.
+func refuseHugeImage(e *core.RecordEvent) error {
+	for _, field := range e.Record.Collection().Fields {
+		if field.Type() != core.FieldTypeFile {
+			continue
+		}
+		name := field.GetName()
+		for _, file := range e.Record.GetUnsavedFiles(name) {
+			r, err := file.Reader.Open()
+			if err != nil {
+				return err
+			}
+			config, _, err := image.DecodeConfig(r)
+			r.Close()
+			// an error means it isn't an image we decode, which the field's own checks handle
+			if err == nil && int64(config.Width)*int64(config.Height) > maxImagePixels {
+				return validation.Errors{name: validation.NewError("validation_image_too_large",
+					"Images can be at most 50 megapixels - please upload a smaller one")}
+			}
+		}
+	}
+	return e.Next()
 }
 
 // refuseAnimatedGIF fails validation of a newly uploaded animated GIF

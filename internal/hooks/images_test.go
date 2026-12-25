@@ -2,10 +2,13 @@ package hooks_test
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color/palette"
 	"image/gif"
 	"image/png"
+	"strings"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -22,6 +25,52 @@ func upload(t *testing.T, name string, data []byte) *filesystem.File {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// pngHeader is a tiny PNG that claims to be w by h pixels
+func pngHeader(t *testing.T, w, h uint32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	// signature (8), IHDR length (4), then the checksummed "IHDR", width, height, ...
+	binary.BigEndian.PutUint32(data[16:], w)
+	binary.BigEndian.PutUint32(data[20:], h)
+	binary.BigEndian.PutUint32(data[29:], crc32.ChecksumIEEE(data[12:29]))
+	return data
+}
+
+func TestImagesOver50MegapixelsAreRefused(t *testing.T) {
+	app, err := testutil.NewApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	hooks.RegisterImageConversionHooks(app)
+
+	users, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := core.NewRecord(users)
+	user.SetEmail("big@example.com")
+	user.SetPassword("password123")
+
+	for field, record := range map[string]*core.Record{
+		"image":  saveEvent(t, app, "published"),
+		"avatar": user,
+	} {
+		record.Set(field, upload(t, "huge.png", pngHeader(t, 8000, 6251)))
+		if err := app.Save(record); err == nil || !strings.Contains(err.Error(), "50 megapixels") {
+			t.Errorf("%s: over the limit: %v", field, err)
+		}
+		record.Set(field, upload(t, "limit.png", pngHeader(t, 8000, 6250)))
+		if err := app.Save(record); err != nil {
+			t.Errorf("%s: at the limit: %v", field, err)
+		}
+	}
 }
 
 func TestAnimatedGIFIsRefusedWithoutLosingTheEvent(t *testing.T) {
