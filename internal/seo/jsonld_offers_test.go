@@ -64,3 +64,37 @@ func TestJSONLDDescriptionFallsBackWhenEmpty(t *testing.T) {
 		t.Errorf("description must never be empty when the date is known, got %#v", ld["description"])
 	}
 }
+
+func TestJSONLDEndDateBeforeStartIsIgnored(t *testing.T) {
+	app := api.NewTestApp(t)
+	defer app.Cleanup()
+
+	events, _ := app.FindCollectionByNameOrId("events")
+	ev := core.NewRecord(events)
+	start := time.Now().Add(48 * time.Hour)
+	ev.Set("title", "Grief Talks")
+	ev.Set("start_datetime", start)
+	ev.Set("end_datetime", start.Add(-24*time.Hour)) // typo'd end date before start
+	ev.Set("status", "published")
+	if err := app.Save(ev); err != nil {
+		t.Fatal(err)
+	}
+
+	b, err := GenerateEventJSONLD(app, ev, "https://site.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ld map[string]any
+	if err := json.Unmarshal(b, &ld); err != nil {
+		t.Fatal(err)
+	}
+
+	endDate, _ := ld["endDate"].(string)
+	parsedEnd, err := time.Parse(time.RFC3339, endDate)
+	if err != nil {
+		t.Fatalf("endDate %q did not parse: %v", endDate, err)
+	}
+	if !parsedEnd.After(start) {
+		t.Errorf("endDate %v must be after start %v, got stale/typo'd end date instead", parsedEnd, start)
+	}
+}
