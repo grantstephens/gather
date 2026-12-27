@@ -116,7 +116,7 @@ interface Event {
   image?: File;                  // Max 20MB and 50 megapixels, auto-converted to WebP
   image_display?: '' | 'cropped' | 'full'; // Event page image: '' uses the site default (Admin > Settings > full-height images), 'cropped' a wide strip, 'full' the whole image
   author?: string;               // User ID (auto-set if authenticated)
-  author_email?: string;         // Required for anonymous submissions; returned only to admins and editors
+  author_email?: string;         // Required for anonymous submissions; returned only to admins and editors, deleted after moderation
   status: 'draft' | 'pending' | 'published' | 'cancelled';
   recurrence_rule?: string;      // RRULE format (RFC 5545)
   created: string;               // Auto-generated timestamp
@@ -143,7 +143,7 @@ Authorization: Bearer {token}  # Optional for anonymous
 | `place` | string | No | Place ID from `/api/collections/places/records` |
 | `tags` | string[] | No | Array of tag IDs |
 | `image` | File | No | Max 20MB and 50 megapixels, JPEG/PNG/WebP/GIF (not animated) |
-| `author_email` | string | Conditional | Required if not authenticated. Only admins and editors can read it back |
+| `author_email` | string | Conditional | Required if not authenticated. Only admins and editors can read it back. Deleted once the approval or rejection email has been sent, or at once if the event needs no moderation |
 | `status` | string | No | What you ask for. With moderation on (the default), anyone but editors and admins ends up `pending` whatever they send (`draft` is kept). With moderation off, their events are saved as `published` |
 | `image_display` | string | No | `cropped` or `full`; empty uses the site default |
 | `recurrence_rule` | string | No | iCalendar RRULE format |
@@ -932,6 +932,7 @@ For issues, questions, or feature requests:
 ## Changelog
 
 ### Unreleased
+- Submitters' email addresses are deleted once the approval or rejection email has been sent, or at once if the event needs no moderation
 - Fix: server-rendered pages, structured data and newsletter emails show times in the `TZ` zone, not always in `Europe/London`
 - Security fix: ActivityPub requests, including deliveries, only connect to public addresses, checked at connect time. `HTTP_PROXY` is no longer used for them
 - Fix: a yearly event no longer drops out of listings just after it happens when its next date is 366 days away. Open-ended series now expand up to two years ahead

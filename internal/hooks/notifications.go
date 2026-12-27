@@ -127,11 +127,12 @@ func getSubmitterEmail(app core.App, event core.Record) string {
 	return author.GetString("email")
 }
 
-func sendApprovalNotification(app core.App, event core.Record, baseURL string) {
+// sendApprovalNotification reports whether the submitter was told.
+func sendApprovalNotification(app core.App, event core.Record, baseURL string) bool {
 	email := getSubmitterEmail(app, event)
 	if email == "" {
 		log.Printf("[WARN] No email found for event %s approval notification", event.Id)
-		return
+		return false
 	}
 
 	title := event.GetString("title")
@@ -170,14 +171,15 @@ View your published event:
 This is an automated notification from %s.`,
 		title, startTime, eventLink, appName)
 
-	sendMail(app, email, subject, emailHTML(bodyHTML), textBody, event.Id)
+	return sendMail(app, email, subject, emailHTML(bodyHTML), textBody, event.Id)
 }
 
-func sendRejectionNotification(app core.App, event core.Record, baseURL string) {
+// sendRejectionNotification reports whether the submitter was told.
+func sendRejectionNotification(app core.App, event core.Record, baseURL string) bool {
 	email := getSubmitterEmail(app, event)
 	if email == "" {
 		log.Printf("[WARN] No email found for event %s rejection notification", event.Id)
-		return
+		return false
 	}
 
 	title := event.GetString("title")
@@ -196,7 +198,7 @@ If you have questions or would like to resubmit with changes, please contact the
 This is an automated notification from %s.`,
 		title, appName)
 
-	sendMail(app, email, subject, emailHTML(bodyHTML), textBody, event.Id)
+	return sendMail(app, email, subject, emailHTML(bodyHTML), textBody, event.Id)
 }
 
 func sendModeratorAlert(app core.App, event core.Record, baseURL string) {
@@ -282,7 +284,7 @@ This is an automated notification from %s.`,
 	}
 }
 
-func sendMail(app core.App, to, subject, htmlBody, textBody, eventId string) {
+func sendMail(app core.App, to, subject, htmlBody, textBody, eventId string) bool {
 	message := &mailer.Message{
 		From: mail.Address{
 			Name:    app.Settings().Meta.SenderName,
@@ -296,5 +298,7 @@ func sendMail(app core.App, to, subject, htmlBody, textBody, eventId string) {
 
 	if err := app.NewMailClient().Send(message); err != nil {
 		log.Printf("[WARN] Failed to send email to %s for event %s: %v", to, eventId, err)
+		return false
 	}
+	return true
 }

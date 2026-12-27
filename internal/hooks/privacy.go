@@ -1,12 +1,32 @@
 package hooks
 
-import "github.com/pocketbase/pocketbase/core"
+import (
+	"log"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+)
 
 // authorEmail is the address an anonymous submitter leaves for moderation
 // replies. It is a hidden field (migration 1709300040), so PocketBase leaves it
 // out of responses, realtime messages and expands, and refuses it in filters
 // and sorts, for everyone but superusers.
 const authorEmail = "author_email"
+
+// forgetSubmitterEmail deletes the address once there is nothing left to tell
+// the submitter. It writes straight to the database so that the update hooks do
+// not run a second time.
+func forgetSubmitterEmail(app core.App, event *core.Record) {
+	if event.GetString(authorEmail) == "" {
+		return
+	}
+	_, err := app.DB().Update(event.Collection().Name, dbx.Params{authorEmail: ""}, dbx.HashExp{"id": event.Id}).Execute()
+	if err != nil {
+		log.Printf("[WARN] Failed to delete the submitter's address for event %s: %v", event.Id, err)
+		return
+	}
+	event.Set(authorEmail, "")
+}
 
 // RegisterPrivacyHooks lets admins and editors read a submitter's address and
 // keeps it out of everyone else's responses.
