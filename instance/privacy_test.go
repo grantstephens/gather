@@ -2,6 +2,7 @@ package instance_test
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -64,6 +65,70 @@ func nextMessage(t *testing.T, c subscriptions.Client) string {
 	case <-time.After(5 * time.Second):
 		t.Fatal("no realtime message")
 		return ""
+	}
+}
+
+// The address is deleted once the submitter has been told the outcome, or at
+// once when there is no outcome to tell. It is kept if the email did not go.
+func TestSubmitterEmailIsDeletedAfterModeration(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		moderated bool
+		outcome   string // status the editor sets, "" for none
+		mailFails bool
+		want      string
+	}{
+		{"approved", true, "published", false, ""},
+		{"rejected", true, "cancelled", false, ""},
+		{"approval email fails", true, "published", true, submitter},
+		{"still pending", true, "", false, submitter},
+		{"unmoderated submission", false, "", false, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			site := open(t, "Europe/London", "https://example.test")
+			app := site.App
+			app.OnMailerSend().BindFunc(func(*core.MailerEvent) error {
+				if c.mailFails {
+					return errors.New("mail server is down")
+				}
+				return nil // never send
+			})
+			settings, err := app.FindFirstRecordByFilter("settings", "id != ''")
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings.Set("moderation_enabled", c.moderated)
+			if err := app.Save(settings); err != nil {
+				t.Fatal(err)
+			}
+			editor := save(t, app, "users", map[string]any{"email": "editor@example.test", "role": "editor"})
+
+			code, body := do(site, http.MethodPost, "/api/collections/events/records", "", "application/json",
+				strings.NewReader(`{"title":"Quiz","status":"pending","start_datetime":"2099-01-06 19:00:00.000Z","author_email":"`+submitter+`"}`))
+			if code != http.StatusOK {
+				t.Fatalf("submit: %d %s", code, body)
+			}
+			event, err := app.FindFirstRecordByData("events", "title", "Quiz")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.outcome != "" {
+				code, body = do(site, http.MethodPatch, "/api/collections/events/records/"+event.Id, token(t, editor), "application/json",
+					strings.NewReader(`{"status":"`+c.outcome+`"}`))
+				if code != http.StatusOK {
+					t.Fatalf("moderate: %d %s", code, body)
+				}
+			}
+			background.Wait(app)
+
+			event, err = app.FindRecordById("events", event.Id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := event.GetString("author_email"); got != c.want {
+				t.Errorf("stored author_email %q, want %q", got, c.want)
+			}
+		})
 	}
 }
 
@@ -139,14 +204,14 @@ func TestSubmitterEmailOnlyReachesStaff(t *testing.T) {
 	// An editor publishes it from the moderation queue.
 	code, body = do(site, http.MethodPatch, "/api/collections/events/records/"+event.Id, token(t, editor), "application/json",
 		strings.NewReader(`{"status":"published"}`))
-	if code != http.StatusOK || !strings.Contains(body, submitter) {
+	if code != http.StatusOK || strings.Contains(body, submitter) {
 		t.Fatalf("publish: %d %s", code, body)
 	}
 	if msg := nextMessage(t, visitor); !strings.Contains(msg, "Coffee morning") || strings.Contains(msg, submitter) {
 		t.Errorf("visitor's realtime message: %s", msg)
 	}
-	if msg := nextMessage(t, staff); !strings.Contains(msg, submitter) {
-		t.Errorf("editor's realtime message: %s", msg)
+	if msg := nextMessage(t, staff); strings.Contains(msg, submitter) {
+		t.Errorf("editor's realtime message after the address was deleted: %s", msg)
 	}
 	background.Wait(app)
 	mu.Lock()
@@ -159,6 +224,12 @@ func TestSubmitterEmailOnlyReachesStaff(t *testing.T) {
 
 	event, err = app.FindRecordById("events", event.Id)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Events moderated before addresses were deleted still hold one, so a
+	// published event with an address must not leak it either.
+	event.Set("author_email", submitter)
+	if err := app.Save(event); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ path, want string }{

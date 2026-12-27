@@ -86,6 +86,10 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 func RegisterEventHooks(app core.App, baseURL string) {
 	app.OnRecordAfterCreateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
 		sendModeratorAlert(app, *e.Record, baseURL)
+		// Published or cancelled without moderation: there is no outcome to send.
+		if status := e.Record.GetString("status"); status == "published" || status == "cancelled" {
+			forgetSubmitterEmail(e.App, e.Record)
+		}
 		if e.Record.GetString("status") == "published" {
 			publishToFollowers(app, baseURL, e.Record)
 			queueRelay(app, baseURL, e.Record, "Create")
@@ -97,12 +101,11 @@ func RegisterEventHooks(app core.App, baseURL string) {
 		oldStatus := e.Record.Original().GetString("status")
 		newStatus := e.Record.GetString("status")
 
-		if oldStatus == "pending" && newStatus == "published" {
-			sendApprovalNotification(app, *e.Record, baseURL)
-		}
-
-		if oldStatus == "pending" && newStatus == "cancelled" {
-			sendRejectionNotification(app, *e.Record, baseURL)
+		// The submitter's address is only kept until they have been told the outcome.
+		if oldStatus == "pending" &&
+			(newStatus == "published" && sendApprovalNotification(app, *e.Record, baseURL) ||
+				newStatus == "cancelled" && sendRejectionNotification(app, *e.Record, baseURL)) {
+			forgetSubmitterEmail(e.App, e.Record)
 		}
 
 		if oldStatus != "published" && newStatus == "published" {
