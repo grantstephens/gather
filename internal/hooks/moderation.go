@@ -28,6 +28,20 @@ func settingFlag(app core.App, field string, def bool) bool {
 	return rec.GetBool(field)
 }
 
+// isStaff reports whether the request comes from a superuser, admin or editor.
+func isStaff(e *core.RecordRequestEvent) bool {
+	if e.HasSuperuserAuth() {
+		return true
+	}
+	return e.Auth != nil && staffRole(e.Auth)
+}
+
+// staffRole reports whether a signed-in user is an admin or editor.
+func staffRole(auth *core.Record) bool {
+	role := auth.GetString("role")
+	return role == "admin" || role == "editor"
+}
+
 func RegisterModerationHooks(app core.App) {
 	// Backfill colors for any existing tags that have none (non-blocking)
 	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
@@ -102,22 +116,28 @@ func RegisterModerationHooks(app core.App) {
 	}
 
 	app.OnRecordCreateRequest("events").BindFunc(func(e *core.RecordRequestEvent) error {
-		isStaff := e.HasSuperuserAuth()
-		if e.Auth != nil {
-			role := e.Auth.GetString("role")
-			isStaff = isStaff || role == "admin" || role == "editor"
+		staff := isStaff(e)
+		if !staff {
+			// The author is whoever is signed in, and the slug is generated: a
+			// chosen one could shadow another event's URL.
+			author := ""
+			if e.Auth != nil {
+				author = e.Auth.Id
+			}
+			e.Record.Set("author", author)
+			e.Record.Set("slug", "")
 		}
 
-		if !isStaff && e.Auth == nil && !settingFlag(app, "anonymous_submissions_enabled", true) {
+		if !staff && e.Auth == nil && !settingFlag(app, "anonymous_submissions_enabled", true) {
 			return e.ForbiddenError("Anonymous submissions are turned off. Log in to submit an event.", nil)
 		}
 
 		// With moderation off, everyone else's submissions go live, and the
 		// places and tags they bring are approved with them.
 		moderated := settingFlag(app, "moderation_enabled", true)
-		approveEventDeps(e, !isStaff && !moderated)
+		approveEventDeps(e, !staff && !moderated)
 
-		if !isStaff {
+		if !staff {
 			status := e.Record.GetString("status")
 			switch {
 			case !moderated && status != "draft" && status != "cancelled":
@@ -132,17 +152,14 @@ func RegisterModerationHooks(app core.App) {
 
 	app.OnRecordUpdateRequest("events").BindFunc(func(e *core.RecordRequestEvent) error {
 		approveEventDeps(e, false)
-		// Enforce status on update: regular users cannot set status to published or cancelled
-		if !e.HasSuperuserAuth() {
-			role := ""
-			if e.Auth != nil {
-				role = e.Auth.GetString("role")
+		// Regular users cannot publish or cancel, reassign an event or move its URL.
+		if !isStaff(e) {
+			status := e.Record.GetString("status")
+			if status == "published" || status == "cancelled" {
+				return errors.New("you do not have permission to set this event status")
 			}
-			if role != "admin" && role != "editor" {
-				status := e.Record.GetString("status")
-				if status == "published" || status == "cancelled" {
-					return errors.New("you do not have permission to set this event status")
-				}
+			for _, f := range []string{"author", "slug"} {
+				e.Record.Set(f, e.Record.Original().GetString(f))
 			}
 		}
 		return e.Next()
@@ -157,15 +174,9 @@ func RegisterModerationHooks(app core.App) {
 			return e.Next()
 		}
 
-		// Superusers and admin/editor role users can bypass cascade checks
-		if e.HasSuperuserAuth() {
+		// Staff can bypass cascade checks
+		if isStaff(e) {
 			return e.Next()
-		}
-		if e.Auth != nil {
-			role := e.Auth.GetString("role")
-			if role == "admin" || role == "editor" {
-				return e.Next()
-			}
 		}
 
 		// Check place status

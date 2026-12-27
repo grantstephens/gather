@@ -1048,9 +1048,11 @@ func Register(app core.App, cfg Config) {
 		hooks.RegisterUserHooks(se.App)
 		hooks.RegisterImageConversionHooks(se.App)
 		hooks.RegisterModerationHooks(se.App)
+		hooks.RegisterPrivacyHooks(se.App)
 		hooks.RegisterEventHooks(se.App, baseURL)
 		hooks.RegisterTextHooks(se.App) // before slugs, so slugs come from decoded titles
 		hooks.RegisterSlugHooks(se.App)
+		hooks.RegisterRecurrenceHooks(se.App)
 		hooks.RegisterPlaceSlugHooks(se.App)
 
 		// Defense-in-depth: strip ap_private_key from settings API responses for
