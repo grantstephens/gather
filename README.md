@@ -29,7 +29,7 @@ Built with Go ([PocketBase](https://pocketbase.io)) and [Preact](https://preactj
 - "What’s on this weekend" email — double opt-in email signup, sent only when there's a picks post for the coming weekend
 - Custom pages (About, FAQ, Code of Conduct) with Markdown support
 - OAuth2 social login (configurable via PocketBase)
-- API keys for external integrations
+- REST API with token authentication for external integrations
 - Branded HTML email notifications for moderators
 - Rate limiting on auth and submission endpoints
 - Custom branding (name, subtitle, favicon, custom CSS, head code)
