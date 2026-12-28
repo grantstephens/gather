@@ -8,6 +8,7 @@ import (
 	"github.com/grantstephens/gather/internal/tz"
 
 	"github.com/pocketbase/dbx"
+	validation "github.com/pocketbase/ozzo-validation/v4"
 	"github.com/pocketbase/pocketbase/core"
 )
 
@@ -24,9 +25,24 @@ func requireAdmin(re *core.RequestEvent) (string, error) {
 	return info.Auth.GetString("email"), nil
 }
 
+// requireSendTime refuses to switch the newsletter on without a time to send
+// it, which would never send. Other settings can still be saved on a site
+// already in that state.
+func requireSendTime(app core.App) {
+	app.OnRecordValidate("settings").BindFunc(func(e *core.RecordEvent) error {
+		r, old := e.Record, e.Record.Original()
+		if r.GetBool("newsletter_enabled") && r.GetString("newsletter_send_time") == "" &&
+			(r.IsNew() || !old.GetBool("newsletter_enabled") || old.GetString("newsletter_send_time") != "") {
+			return validation.Errors{"newsletter_send_time": validation.NewError("validation_required", "Set a send time to enable the newsletter.")}
+		}
+		return e.Next()
+	})
+}
+
 // Register adds the newsletter HTTP routes.
 func Register(se *core.ServeEvent, baseURL string) {
 	app := se.App
+	requireSendTime(app)
 
 	// Public: does this instance offer the newsletter, and is there a privacy page?
 	se.Router.GET("/api/newsletter/config", func(re *core.RequestEvent) error {
@@ -82,7 +98,10 @@ func Register(se *core.ServeEvent, baseURL string) {
 
 	// Also the RFC 8058 one-click target: the body is form-encoded and ignored.
 	se.Router.POST("/api/newsletter/unsubscribe", func(re *core.RequestEvent) error {
-		Unsubscribe(app, re.Request.URL.Query().Get("token"))
+		if _, err := Unsubscribe(app, re.Request.URL.Query().Get("token")); err != nil {
+			app.Logger().Error("newsletter: unsubscribe failed", "error", err)
+			return re.JSON(http.StatusInternalServerError, map[string]string{"message": "Something went wrong. Please try again."})
+		}
 		return re.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 

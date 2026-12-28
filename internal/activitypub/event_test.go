@@ -433,6 +433,7 @@ func TestEventObject_CancelledEventIsStillServed(t *testing.T) {
 	defer app.Cleanup()
 	setLondon(t, app)
 	ev := createPublishedEvent(t, app, "Called Off", time.Now().Add(time.Hour))
+	ev.Set("published_at", time.Now())
 	ev.Set("status", "cancelled")
 	if err := app.Save(ev); err != nil {
 		t.Fatal(err)
@@ -456,7 +457,13 @@ func TestEventObject_UnavailableEventsAreGoneTombstones(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, id := range map[string]string{"draft": draft.Id, "missing": "doesnotexist1"} {
+	rejected := createPublishedEvent(t, app, "Not Public either", time.Now().Add(time.Hour))
+	rejected.Set("status", "cancelled") // without the published_at a published event has
+	if err := app.Save(rejected); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, id := range map[string]string{"draft": draft.Id, "rejected": rejected.Id, "missing": "doesnotexist1"} {
 		body, status := EventObject(app, testBase, id)
 		if status != 410 {
 			t.Errorf("%s: status = %d, want 410", name, status)

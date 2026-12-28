@@ -2,6 +2,7 @@ package ical
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -70,6 +71,12 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		return nil, err
 	}
 
+	records := make([]*core.Record, len(listed))
+	for i, o := range listed {
+		records[i] = o.Record
+	}
+	expandPlaces(app, records)
+
 	zone := feedZone(tz.Of(app))
 	var body strings.Builder
 	var earliest time.Time
@@ -112,6 +119,8 @@ func GenerateSingleEvent(app core.App, baseURL string, eventID string) ([]byte, 
 		}
 	}
 
+	expandPlaces(app, []*core.Record{event})
+
 	zone := feedZone(tz.Of(app))
 	var body strings.Builder
 	usesZone := writeEvent(&body, event, baseURL, zone)
@@ -129,6 +138,29 @@ func GenerateSingleEvent(app core.App, baseURL string, eventID string) ([]byte, 
 	return []byte(sb.String()), nil
 }
 
+// expandPlaces loads the venues. An event whose venue can't be loaded is
+// written without a LOCATION.
+func expandPlaces(app core.App, events []*core.Record) {
+	if failed := app.ExpandRecords(events, []string{"place"}, nil); len(failed) > 0 {
+		app.Logger().Warn("ical: failed to load venues", "errors", failed)
+	}
+}
+
+// location is the venue's name, address and town.
+func location(event *core.Record) string {
+	place := event.ExpandedOne("place")
+	if place == nil {
+		return ""
+	}
+	var parts []string
+	for _, field := range []string{"name", "address", "city"} {
+		if v := strings.TrimSpace(place.GetString(field)); v != "" && !strings.Contains(strings.Join(parts, ", "), v) {
+			parts = append(parts, v)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
 // writeEvent writes one VEVENT. A recurring event is written in zone, when
 // there is one, so clients expand its RRULE on the same local dates as
 // recurrence.Expand (a UTC DTSTART shifts evening events west of UTC to the
@@ -139,7 +171,14 @@ func writeEvent(sb *strings.Builder, event *core.Record, baseURL string, zone *t
 	if endTime.IsZero() {
 		endTime = startTime.Add(time.Hour)
 	}
-	rrule := event.GetString("recurrence_rule")
+	rrule := ""
+	if rule := event.GetString("recurrence_rule"); rule != "" {
+		loc := time.UTC
+		if zone != nil {
+			loc = zone
+		}
+		rrule = recurrence.ICalRule(rule, loc)
+	}
 	usesZone := rrule != "" && zone != nil
 
 	// Fixed instants are exact in UTC; only a repeating rule needs a zone.
@@ -152,9 +191,16 @@ func writeEvent(sb *strings.Builder, event *core.Record, baseURL string, zone *t
 
 	sb.WriteString("BEGIN:VEVENT\r\n")
 	sb.WriteString(foldLine(fmt.Sprintf("UID:%s@%s", event.Id, baseURL)))
-	sb.WriteString(fmt.Sprintf("DTSTAMP:%s\r\n", formatICSTime(event.GetDateTime("created").Time())))
+	stamp := event.GetDateTime("updated").Time()
+	if stamp.IsZero() {
+		stamp = event.GetDateTime("created").Time()
+	}
+	sb.WriteString(fmt.Sprintf("DTSTAMP:%s\r\n", formatICSTime(stamp)))
 	sb.WriteString("DTSTART" + prefix + formatTime(startTime) + "\r\n")
-	sb.WriteString("DTEND" + prefix + formatTime(endTime) + "\r\n")
+	// An end that isn't after the start is invalid, so it is left out.
+	if endTime.After(startTime) {
+		sb.WriteString("DTEND" + prefix + formatTime(endTime) + "\r\n")
+	}
 	if rrule != "" {
 		sb.WriteString(foldLine("RRULE:" + rrule))
 		// Exceptions are occurrence dates as shown locally. EXDATE must match an
@@ -180,22 +226,25 @@ func writeEvent(sb *strings.Builder, event *core.Record, baseURL string, zone *t
 		sb.WriteString(foldLine("DESCRIPTION:" + escapeICS(desc)))
 	}
 
+	if where := location(event); where != "" {
+		sb.WriteString(foldLine("LOCATION:" + escapeICS(where)))
+	}
+
 	sb.WriteString(foldLine(fmt.Sprintf("URL:%s/event/%s", baseURL, event.Id)))
 	sb.WriteString("END:VEVENT\r\n")
 	return usesZone
 }
 
+var (
+	blockBreak = regexp.MustCompile(`(?i)<br\s*/?>|</(?:p|div|li|ul|ol|h[1-6]|blockquote|tr)>`)
+	// Only what looks like a tag: "kids <5 free" is text.
+	htmlTag    = regexp.MustCompile(`(?s)<!--.*?-->|</?[A-Za-z][^<>]*>`)
+	blankLines = regexp.MustCompile(`\n\s*\n\s*`)
+)
+
+// stripHTML turns a description into plain text, one line per HTML block.
 func stripHTML(s string) string {
-	var result strings.Builder
-	inTag := false
-	for _, r := range s {
-		if r == '<' {
-			inTag = true
-		} else if r == '>' {
-			inTag = false
-		} else if !inTag {
-			result.WriteRune(r)
-		}
-	}
-	return result.String()
+	s = blockBreak.ReplaceAllString(s, "\n")
+	s = htmlTag.ReplaceAllString(s, "")
+	return strings.TrimSpace(blankLines.ReplaceAllString(s, "\n\n"))
 }

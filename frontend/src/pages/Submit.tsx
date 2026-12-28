@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'preact/hooks'
 import { route } from 'preact-router'
-import { pb, Place, Tag, eventPath, saveErrorMessage, Event as EventType } from '../lib/pocketbase'
+import { pb, Place, Tag, eventPath, isEditor, saveErrorMessage, Event as EventType } from '../lib/pocketbase'
+import { eventTimes } from '../lib/siteTime'
 import { usePageTitle } from '../lib/title'
 import { PlaceSearch } from '../components/PlaceSearch'
 import { TagPicker } from '../components/TagPicker'
@@ -39,6 +40,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
   const [error, setError] = useState<string | null>(null)
 
   const isLoggedIn = pb.authStore.isValid
+  const publishesNow = !moderationEnabled || isEditor()
   const hasStartedForm = useRef(false)
 
   useEffect(() => {
@@ -98,16 +100,23 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
       return
     }
 
+    const times = eventTimes({ startDate, startTime, endDate, endTime })
+    if ('error' in times) {
+      setError(times.error)
+      trackValidationError('bad_end_datetime')
+      return
+    }
+
     setSubmitting(true)
 
     try {
       const formData = new FormData()
       formData.append('title', title.trim())
       formData.append('description', description.trim())
-      formData.append('start_datetime', new Date(`${startDate}T${startTime}`).toISOString())
+      formData.append('start_datetime', times.start)
 
-      if (endDate && endTime) {
-        formData.append('end_datetime', new Date(`${endDate}T${endTime}`).toISOString())
+      if (times.end) {
+        formData.append('end_datetime', times.end)
       }
 
       if (place) {
@@ -138,7 +147,8 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
       }
 
       const created = await pb.collection('events').create(formData)
-      if (isLoggedIn) {
+      // the server holds a member's event for review when moderation is on
+      if (isLoggedIn && created.status !== 'pending') {
         route(eventPath(created as unknown as EventType))
       } else {
         route('/submitted')
@@ -172,7 +182,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
           {moderationEnabled ? (
             <>
               You are submitting anonymously. Your event will be reviewed before being published.{' '}
-              <a href="/login" data-umami-event="submit-login-cta">Log in</a> to publish immediately.
+              <a href="/login" data-umami-event="submit-login-cta">Log in</a> to submit under your account.
             </>
           ) : (
             'You are submitting anonymously. Your event will be published straight away.'
@@ -254,7 +264,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
           <RecurrencePicker
             value={recurrenceRule}
             onChange={setRecurrenceRule}
-            startDate={startDate && startTime ? `${startDate}T${startTime}` : ''}
+            startDate={startDate}
           />
         </div>
 
@@ -314,7 +324,7 @@ export function Submit({ fullHeightDefault = false, anonymousEnabled = true, mod
 
         <div class="form-actions">
           <button type="submit" class="btn btn-primary btn-large" disabled={submitting} data-umami-event="event-submit">
-            {submitting ? 'Submitting...' : isLoggedIn ? 'Publish Event' : 'Submit for Review'}
+            {submitting ? 'Submitting...' : publishesNow ? 'Publish Event' : 'Submit for Review'}
           </button>
         </div>
       </form>

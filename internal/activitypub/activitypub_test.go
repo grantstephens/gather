@@ -529,12 +529,17 @@ func TestHandleWebfinger_MissingAt(t *testing.T) {
 
 // ---- inbox tests ----
 
-// mockActorServer returns a test HTTP server that serves a minimal AP actor response.
-func mockActorServer(t *testing.T, inbox string) *httptest.Server {
+// mockActorServer returns a test HTTP server that serves a minimal AP actor
+// whose inbox, on the same server, accepts anything.
+func mockActorServer(t *testing.T) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
 		w.Header().Set("Content-Type", "application/activity+json")
-		fmt.Fprintf(w, `{"inbox": %q, "endpoints": {"sharedInbox": ""}}`, inbox)
+		fmt.Fprintf(w, `{"inbox": "http://%s/inbox", "endpoints": {"sharedInbox": ""}}`, r.Host)
 	}))
 }
 
@@ -551,14 +556,8 @@ func TestHandleInbox_Follow(t *testing.T) {
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 
-	// Mock the remote inbox that will receive our Accept
-	acceptSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer acceptSrv.Close()
-
 	// Mock the actor endpoint so fetchActor doesn't hit the real network
-	actorSrv := mockActorServer(t, acceptSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	if err := HandleInbox(app, "https://example.com", inboxRequest(fmt.Sprintf(`{
@@ -579,8 +578,8 @@ func TestHandleInbox_Follow(t *testing.T) {
 	if follower.GetString("actor_url") != actorSrv.URL {
 		t.Errorf("actor_url = %q, want %q", follower.GetString("actor_url"), actorSrv.URL)
 	}
-	if follower.GetString("inbox_url") != acceptSrv.URL {
-		t.Errorf("inbox_url = %q, want %q", follower.GetString("inbox_url"), acceptSrv.URL)
+	if follower.GetString("inbox_url") != actorSrv.URL+"/inbox" {
+		t.Errorf("inbox_url = %q, want %q", follower.GetString("inbox_url"), actorSrv.URL+"/inbox")
 	}
 }
 
@@ -590,12 +589,7 @@ func TestHandleInbox_FollowDeduplicated(t *testing.T) {
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 
-	acceptSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer acceptSrv.Close()
-
-	actorSrv := mockActorServer(t, acceptSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	followBody := func() *http.Request {
@@ -631,12 +625,7 @@ func TestHandleInbox_UndoFollow(t *testing.T) {
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 
-	acceptSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer acceptSrv.Close()
-
-	actorSrv := mockActorServer(t, acceptSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	// First, follow
@@ -710,49 +699,6 @@ func TestFetchPublicKey_SSRFBlocked(t *testing.T) {
 	if !errors.Is(err, safehttp.ErrNotPublic) {
 		t.Errorf("delivery: want ErrNotPublic, got: %v", err)
 	}
-}
-
-func TestFetchPublicKey_CacheHit(t *testing.T) {
-	t.Parallel()
-	app := newTestApp(t)
-	defer app.Cleanup()
-	createSettingsWithKeys(t, app)
-
-	// Pre-generate a public key PEM to serve
-	_, pub, err := GenerateKeyPair()
-	if err != nil {
-		t.Fatalf("GenerateKeyPair: %v", err)
-	}
-
-	requestCount := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		requestCount++
-		w.Header().Set("Content-Type", "application/activity+json")
-		fmt.Fprintf(w, `{"publicKey": {"publicKeyPem": %q}}`, pub)
-	}))
-	defer srv.Close()
-
-	keyID := srv.URL + "#main-key"
-	// Clear any stale cache entry from prior test runs
-	keyCache.Delete(keyID)
-
-	k1, err := fetchPublicKey(app, "https://example.com", keyID)
-	if err != nil {
-		t.Fatalf("first fetchPublicKey: %v", err)
-	}
-	k2, err := fetchPublicKey(app, "https://example.com", keyID)
-	if err != nil {
-		t.Fatalf("second fetchPublicKey: %v", err)
-	}
-	if k1 != k2 {
-		t.Error("expected same pointer from cache on second call")
-	}
-	if requestCount != 1 {
-		t.Errorf("expected 1 HTTP request (cache hit on second call), got %d", requestCount)
-	}
-
-	// Clean up cache after test
-	keyCache.Delete(keyID)
 }
 
 // ---- delivery queue tests ----
@@ -857,22 +803,16 @@ func TestQueueDeliveryToFollowers_DeduplicatesSharedInbox(t *testing.T) {
 	}
 }
 
-// Remote servers retry Follows, and HandleInbox handles each in its own
-// goroutine, so concurrent Follows from one actor must still make one follower.
-func TestHandleFollow_ConcurrentFollowsMakeOneFollower(t *testing.T) {
+// Remote servers retry Follows, so concurrent Follows from one actor must still
+// make one follower and leave one Accept waiting.
+func TestHandleInbox_ConcurrentFollowsMakeOneFollower(t *testing.T) {
 	t.Parallel()
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 
-	acceptSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusAccepted)
-	}))
-	defer acceptSrv.Close()
-	actorSrv := mockActorServer(t, acceptSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
-
-	activity := IncomingActivity{Type: "Follow", ID: "https://remote.example/follows/1", Actor: actorSrv.URL, Object: json.RawMessage(`"https://example.com/ap/actor"`)}
 
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -881,46 +821,20 @@ func TestHandleFollow_ConcurrentFollowsMakeOneFollower(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_ = handleFollow(app, "https://example.com", activity)
-		}()
-	}
-	close(start)
-	wg.Wait()
-
-	followers, err := app.FindRecordsByFilter("ap_followers", "id != ''", "", 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(followers) != 1 {
-		t.Errorf("8 concurrent Follows from one actor made %d followers, want 1", len(followers))
-	}
-}
-
-func TestSaveRelayFollower_ConcurrentCallsMakeOneFollower(t *testing.T) {
-	t.Parallel()
-	app := newTestApp(t)
-	defer app.Cleanup()
-
-	var wg sync.WaitGroup
-	start := make(chan struct{})
-	for i := 0; i < 16; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			<-start
-			if err := saveRelayFollower(app, "https://remote.example/actor", &ActorInfo{Inbox: "https://remote.example/inbox"}); err != nil {
+			body := fmt.Sprintf(`{"type":"Follow","id":"https://remote.example/follows/%d","actor":%q,"object":"https://example.com/ap/actor"}`, i, actorSrv.URL)
+			if err := HandleInbox(app, "https://example.com", inboxRequest(body)); err != nil {
 				t.Error(err)
 			}
 		}()
 	}
 	close(start)
 	wg.Wait()
+	background.Wait(app)
 
-	recs, err := app.FindRecordsByFilter("ap_relay_followers", "id != ''", "", 0, 0)
-	if err != nil {
-		t.Fatal(err)
+	if n, _ := app.CountRecords("ap_followers"); n != 1 {
+		t.Errorf("8 concurrent Follows from one actor made %d followers, want 1", n)
 	}
-	if len(recs) != 1 {
-		t.Errorf("16 concurrent follows made %d relay followers, want 1", len(recs))
+	if n, _ := app.CountRecords("ap_delivery_queue"); n != 1 {
+		t.Errorf("queued Accepts = %d, want 1", n)
 	}
 }

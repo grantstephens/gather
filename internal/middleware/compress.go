@@ -92,6 +92,11 @@ type compressWriter struct {
 	wroteHeader bool
 }
 
+// Unwrap lets http.ResponseController and PocketBase reach the Flusher underneath
+func (cw *compressWriter) Unwrap() http.ResponseWriter {
+	return cw.ResponseWriter
+}
+
 func (cw *compressWriter) Write(b []byte) (int, error) {
 	if !cw.wroteHeader {
 		cw.WriteHeader(http.StatusOK)
@@ -166,6 +171,11 @@ func (cw *compressWriter) Close() error {
 
 func isCompressible(contentType string) bool {
 	ct := strings.ToLower(contentType)
+	// an event stream has to reach the client as it is written, not when the
+	// compressor's buffer fills
+	if strings.HasPrefix(ct, "text/event-stream") {
+		return false
+	}
 	for _, prefix := range compressibleTypes {
 		if strings.HasPrefix(ct, prefix) {
 			return true

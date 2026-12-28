@@ -12,8 +12,9 @@ import (
 )
 
 // queueRelay sends the event in the Event shape to relay followers (Mobilizon) and to
-// followers of the event's place and town actors.
-func queueRelay(app core.App, baseURL string, event *core.Record, activityType string) {
+// followers of the event's place and town actors. old is the event as they last got it, nil
+// if this is the first they hear of it or it hasn't moved.
+func queueRelay(app core.App, baseURL string, event, old *core.Record, activityType string) {
 	if !activitypub.Enabled(app) {
 		return
 	}
@@ -21,7 +22,7 @@ func queueRelay(app core.App, baseURL string, event *core.Record, activityType s
 		if err := activitypub.QueueRelayEvent(app, baseURL, event, activityType); err != nil {
 			app.Logger().Error("ap-relay: failed to queue "+activityType, "event_id", event.Id, "error", err)
 		}
-		if err := activitypub.QueueSubjectEvent(app, baseURL, event, activityType); err != nil {
+		if err := activitypub.QueueSubjectEvent(app, baseURL, event, old, activityType); err != nil {
 			app.Logger().Error("ap-subject: failed to queue "+activityType, "event_id", event.Id, "error", err)
 		}
 	})
@@ -51,13 +52,16 @@ func updateFollowers(app core.App, baseURL string, ev *core.Record) {
 		return
 	}
 	background.Go(app, func() {
-		if !activitypub.IsPosted(app, ev.Id) {
+		postedAt := activitypub.PostedAt(app, ev.Id)
+		if postedAt.IsZero() {
 			if _, err := activitypub.PublishEvent(app, baseURL, ev, time.Now(), tz.Of(app)); err != nil {
 				app.Logger().Error("ap: failed to queue Create activity", "event_id", ev.Id, "error", err)
 			}
 			return
 		}
-		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Update", tz.Of(app))); err != nil {
+		posted := ev.Clone()
+		posted.Set("ap_posted_at", postedAt)
+		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(posted, baseURL, "Update", tz.Of(app))); err != nil {
 			app.Logger().Error("ap: failed to queue Update activity", "event_id", ev.Id, "error", err)
 		}
 	})
@@ -69,7 +73,7 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 		return
 	}
 	background.Go(app, func() {
-		if !activitypub.IsPosted(app, ev.Id) && ev.GetDateTime("ap_posted_at").IsZero() {
+		if activitypub.PostedAt(app, ev.Id).IsZero() && ev.GetDateTime("ap_posted_at").IsZero() {
 			return
 		}
 		if err := activitypub.QueueDeliveryToFollowers(app, activitypub.CreateActivityForEvent(ev, baseURL, "Delete", tz.Of(app))); err != nil {
@@ -92,43 +96,56 @@ func RegisterEventHooks(app core.App, baseURL string) {
 		}
 		if e.Record.GetString("status") == "published" {
 			publishToFollowers(app, baseURL, e.Record)
-			queueRelay(app, baseURL, e.Record, "Create")
+			queueRelay(app, baseURL, e.Record, nil, "Create")
 		}
 		return e.Next()
 	})
 
 	app.OnRecordAfterUpdateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
-		oldStatus := e.Record.Original().GetString("status")
+		old := e.Record.Original()
+		oldStatus := old.GetString("status")
 		newStatus := e.Record.GetString("status")
 
-		// The submitter's address is only kept until they have been told the outcome.
-		if oldStatus == "pending" &&
-			(newStatus == "published" && sendApprovalNotification(app, *e.Record, baseURL) ||
-				newStatus == "cancelled" && sendRejectionNotification(app, *e.Record, baseURL)) {
+		// Leaving the queue or drafts for good is the moderation outcome. The
+		// submitter's address is deleted whether or not they could be told: a
+		// failed mail is not retried. Only an anonymous submitter waits on a draft.
+		if (oldStatus == "pending" || oldStatus == "draft") && (newStatus == "published" || newStatus == "cancelled") {
+			if oldStatus == "pending" || e.Record.GetString("author_email") != "" {
+				if newStatus == "published" {
+					sendApprovalNotification(app, *e.Record, baseURL)
+				} else {
+					sendRejectionNotification(app, *e.Record, baseURL)
+				}
+			}
 			forgetSubmitterEmail(e.App, e.Record)
 		}
 
-		if oldStatus != "published" && newStatus == "published" {
+		// a cancelled event that had been published is still on Mobilizon
+		onRelay := oldStatus == "cancelled" && !old.GetDateTime("published_at").IsZero()
+
+		switch {
+		case oldStatus != "published" && newStatus == "published":
 			publishToFollowers(app, baseURL, e.Record)
-			// a cancelled event is already on Mobilizon, so republishing is an update
-			if oldStatus == "cancelled" {
-				queueRelay(app, baseURL, e.Record, "Update")
+			if onRelay {
+				queueRelay(app, baseURL, e.Record, old, "Update")
 			} else {
-				queueRelay(app, baseURL, e.Record, "Create")
+				queueRelay(app, baseURL, e.Record, nil, "Create")
 			}
-		} else if oldStatus == "published" && newStatus == "published" {
+		case oldStatus == "published" && newStatus == "published":
 			updateFollowers(app, baseURL, e.Record)
-			queueRelay(app, baseURL, e.Record, "Update")
-		} else if oldStatus == "published" && newStatus != "published" {
+			queueRelay(app, baseURL, e.Record, old, "Update")
+		case oldStatus == "published":
 			deleteFromFollowers(app, baseURL, e.Record, true)
 			if newStatus == "cancelled" {
-				queueRelay(app, baseURL, e.Record, "Update")
+				queueRelay(app, baseURL, e.Record, old, "Update")
 			} else {
-				queueRelay(app, baseURL, e.Record, "Delete")
+				queueRelay(app, baseURL, e.Record, old, "Delete")
 			}
-		} else if oldStatus == "cancelled" && newStatus != "cancelled" {
+		case oldStatus == "cancelled" && newStatus != "cancelled":
 			// cancelled events stay visible on Mobilizon until deleted
-			queueRelay(app, baseURL, e.Record, "Delete")
+			queueRelay(app, baseURL, e.Record, old, "Delete")
+		case onRelay && old.GetString("place") != e.Record.GetString("place"):
+			queueRelay(app, baseURL, e.Record, old, "Update")
 		}
 
 		return e.Next()
@@ -137,9 +154,9 @@ func RegisterEventHooks(app core.App, baseURL string) {
 	app.OnRecordAfterDeleteSuccess("events").BindFunc(func(e *core.RecordEvent) error {
 		if e.Record.GetString("status") == "published" {
 			deleteFromFollowers(app, baseURL, e.Record, false)
-			queueRelay(app, baseURL, e.Record, "Delete")
+			queueRelay(app, baseURL, e.Record, nil, "Delete")
 		} else if e.Record.GetString("status") == "cancelled" {
-			queueRelay(app, baseURL, e.Record, "Delete")
+			queueRelay(app, baseURL, e.Record, nil, "Delete")
 		}
 		return e.Next()
 	})

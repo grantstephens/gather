@@ -65,25 +65,34 @@ func ClearPosted(app core.App, eventID string) error {
 	return err
 }
 
-// IsPosted reports whether followers currently have this event's post, read
-// from the database rather than the (possibly stale) in-memory record.
-func IsPosted(app core.App, eventID string) bool {
+// PostedAt is when followers were sent this event's post, zero if they don't
+// have it. It reads the database rather than a (possibly stale) record.
+func PostedAt(app core.App, eventID string) time.Time {
 	rec, err := app.FindRecordById("events", eventID)
-	return err == nil && !rec.GetDateTime("ap_posted_at").IsZero()
+	if err != nil {
+		return time.Time{}
+	}
+	return rec.GetDateTime("ap_posted_at").Time()
 }
 
-// AnnounceEvent posts the event to followers once: it stamps first (so a crash
-// or a concurrent caller can never double-post) and then queues the Create.
-// It returns false when the event was already posted.
+// AnnounceEvent posts the event to followers once. The stamp, which stops a
+// second post, and the queued deliveries are saved together, so a restart can't
+// leave some followers out for good. It returns false when the event was
+// already posted.
 func AnnounceEvent(app core.App, baseURL string, ev *core.Record, now time.Time) (bool, error) {
-	ok, err := StampPosted(app, ev.Id, now)
-	if err != nil || !ok {
-		return false, err
-	}
-	if err := QueueDeliveryToFollowers(app, CreateActivityForEvent(ev, baseURL, "Create", tz.Of(app))); err != nil {
-		return true, err
-	}
-	return true, nil
+	posted := ev.Clone()
+	posted.Set("ap_posted_at", now.UTC())
+	activity := CreateActivityForEvent(posted, baseURL, "Create", tz.Of(app))
+
+	var ok bool
+	err := app.RunInTransaction(func(tx core.App) error {
+		var err error
+		if ok, err = StampPosted(tx, ev.Id, now); err != nil || !ok {
+			return err
+		}
+		return QueueDeliveryToFollowers(tx, activity)
+	})
+	return ok && err == nil, err
 }
 
 // nextStart is the date the post timing is based on: the next occurrence for a
@@ -149,11 +158,13 @@ func PostDueEvents(app core.App, baseURL string, now time.Time, loc *time.Locati
 // was already posted.
 func PublishEvent(app core.App, baseURL string, ev *core.Record, now time.Time, loc *time.Location) (bool, error) {
 	lead := EventLeadDays(app)
-	if lead > 0 {
-		start := nextStart(ev, now, lead, loc)
-		if start.IsZero() || !DueNow(start, lead, now, loc) {
-			return false, nil
-		}
+	window := lead
+	if lead == 0 {
+		window = 366 // post at once, however far off the next occurrence is
+	}
+	start := nextStart(ev, now, window, loc)
+	if start.IsZero() || !DueNow(start, lead, now, loc) {
+		return false, nil
 	}
 	return AnnounceEvent(app, baseURL, ev, now)
 }

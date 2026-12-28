@@ -4,9 +4,9 @@ FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend
 
 WORKDIR /build/frontend
 
-# Cache npm install (keyed on package.json only)
+# Cache npm ci (keyed on package.json and the lockfile only)
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY frontend/ ./
 RUN npm run build

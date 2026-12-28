@@ -1,6 +1,5 @@
 import { useState, useRef } from 'preact/hooks'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { renderMarkdown } from '../lib/markdown'
 import './MarkdownEditor.css'
 
 interface Props {
@@ -72,7 +71,7 @@ export function MarkdownEditor({ value, onChange, placeholder }: Props) {
         <div
           class="markdown-preview"
           dangerouslySetInnerHTML={{
-            __html: DOMPurify.sanitize(marked.parse(value || '') as string)
+            __html: renderMarkdown(value || '')
           }}
         />
       ) : (

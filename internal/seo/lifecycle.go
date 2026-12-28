@@ -80,7 +80,7 @@ func PickLifecycle(app core.App, pick *core.Record, now time.Time) State {
 	best, found := Retired, false
 	for _, id := range pick.GetStringSlice("events") {
 		ev, err := app.FindRecordById("events", id)
-		if err != nil {
+		if err != nil || ev.GetString("status") != "published" {
 			continue
 		}
 		found = true

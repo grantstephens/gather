@@ -16,6 +16,9 @@ import (
 const (
 	defaultSendDelay = 200 * time.Millisecond
 	countFlushEvery  = 25
+	// catchUp is how late a send may start, so that a restart or a clock change
+	// over the scheduled minute doesn't lose the week.
+	catchUp = 2 * time.Hour
 )
 
 // localOnly reports whether baseURL is empty or points at this machine (the
@@ -39,15 +42,21 @@ func Available(app core.App, baseURL string) bool {
 }
 
 // Tick is called every minute by cron. It sends only when the newsletter is
-// enabled, the clock (in loc) is exactly the configured day and HH:MM, and an
-// eligible picks post exists. It returns the number of emails sent.
+// enabled, the clock (in loc) is at or shortly after the configured day and
+// HH:MM, and an eligible picks post exists. It returns the number of emails
+// sent.
 func Tick(app core.App, now time.Time, loc *time.Location, baseURL string) (int, error) {
 	cfg := LoadConfig(app)
 	if !cfg.Enabled() {
 		return 0, nil
 	}
 	local := now.In(loc)
-	if int(local.Weekday()) != cfg.SendDay || local.Format("15:04") != cfg.SendTime {
+	at, err := time.Parse("15:04", cfg.SendTime)
+	if err != nil || int(local.Weekday()) != cfg.SendDay {
+		return 0, nil
+	}
+	due := time.Date(local.Year(), local.Month(), local.Day(), at.Hour(), at.Minute(), 0, 0, loc)
+	if local.Before(due) || local.Sub(due) > catchUp {
 		return 0, nil
 	}
 	if localOnly(baseURL) {
@@ -63,13 +72,20 @@ func Tick(app core.App, now time.Time, loc *time.Location, baseURL string) (int,
 		return 0, nil
 	}
 	// Stamp first: at-most-once. A crash mid-send under-delivers but can never
-	// double-send.
+	// double-send. The stamp is only taken back when nothing was sent.
 	ok, err := stampSent(app, pick.Id)
 	if err != nil || !ok {
 		return 0, err
 	}
 	app.Logger().Info("newsletter: picks post stamped, sending", "picks", pick.Id, "slug", pick.GetString("slug"))
-	return SendPick(app, pick, baseURL, defaultSendDelay)
+	sent, err := SendPick(app, pick, baseURL, defaultSendDelay)
+	if sent == 0 {
+		// Nobody got it, so a later tick within catchUp may try again.
+		if _, uerr := app.DB().Update("picks", dbx.Params{"newsletter_sent_at": ""}, dbx.HashExp{"id": pick.Id}).Execute(); uerr != nil {
+			app.Logger().Error("newsletter: failed to clear the sent stamp", "picks", pick.Id, "error", uerr)
+		}
+	}
+	return sent, err
 }
 
 // stampSent atomically marks the pick as sent. It only succeeds once, and goes

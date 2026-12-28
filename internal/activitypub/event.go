@@ -241,13 +241,27 @@ func eventToAPEventAs(app core.App, event *core.Record, baseURL string, owner *S
 	return out, nil
 }
 
+// visible reports whether an event's federated copy may be served: it is
+// published, or was before being cancelled. A rejected submission is cancelled
+// too, and must not be.
+func visible(event *core.Record) bool {
+	switch event.GetString("status") {
+	case "published":
+		return true
+	case "cancelled":
+		return !event.GetDateTime("published_at").IsZero()
+	}
+	return false
+}
+
 // EventObject renders the dereferenceable object at /ap/events/{id}: the Event
-// for published and cancelled events, a 410 Tombstone otherwise. Remote servers
+// for published events and cancelled ones that had been published, a 410
+// Tombstone otherwise. Remote servers
 // fetch this URL to confirm a Delete, so a gone event must answer 410 rather
 // than falling through to the SPA's HTML. Tombstones carry no event details.
 func EventObject(app core.App, baseURL, id string) ([]byte, int) {
 	if event, err := app.FindRecordById("events", id); err == nil {
-		if s := event.GetString("status"); s == "published" || s == "cancelled" {
+		if visible(event) {
 			if ap, err := eventToAPEvent(app, event, baseURL); err == nil {
 				if body, err := json.Marshal(ap); err == nil {
 					return body, http.StatusOK

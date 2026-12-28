@@ -3,6 +3,7 @@ package rss
 import (
 	"encoding/xml"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -48,7 +49,17 @@ func eventURL(baseURL string, event *core.Record) string {
 	return fmt.Sprintf("%s/event/%s", baseURL, event.Id)
 }
 
+// GenerateTagFeed is the feed of the events with one tag.
+func GenerateTagFeed(app core.App, baseURL string, tag *core.Record) ([]byte, error) {
+	return generate(app, baseURL, "/feed/tag/"+url.PathEscape(tag.GetString("name")), "tags.id ?= '"+tag.Id+"'")
+}
+
+// GenerateFeed is the site's feed, at /feed.rss.
 func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
+	return generate(app, baseURL, "/feed.rss", filter)
+}
+
+func generate(app core.App, baseURL, selfPath, filter string) ([]byte, error) {
 	// Get settings
 	settings, _ := app.FindFirstRecordByFilter("settings", "id != ''")
 
@@ -75,7 +86,9 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		// The series' own start, not its next date: feed readers may hide an item
 		// dated in the future, and a series would then stay hidden.
 		pubDate := event.GetDateTime("start_datetime").Time()
-		if pubDate.IsZero() {
+		// A date still to come has the same problem, so it gives way to the
+		// date the event was added.
+		if pubDate.IsZero() || pubDate.After(time.Now()) {
 			pubDate = event.GetDateTime("created").Time()
 		}
 		url := eventURL(baseURL, event)
@@ -93,7 +106,7 @@ func GenerateFeed(app core.App, baseURL string, filter string) ([]byte, error) {
 		})
 	}
 
-	feedURL := baseURL + "/feed.rss"
+	feedURL := baseURL + selfPath
 	rss := RSS{
 		Version: "2.0",
 		AtomNS:  "http://www.w3.org/2005/Atom",

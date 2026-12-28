@@ -16,23 +16,27 @@ jobs:
         id: meta
         uses: dependabot/fetch-metadata@v3
 
-      # Grouped PRs bundle many updates: one major bump anywhere keeps the whole
-      # PR out of auto-merge so a human looks at it.
-      - name: Check for major updates
-        id: major
+      # Grouped PRs bundle many updates: all of them must be a patch, or a minor
+      # of a 1.0+ package (0.x minors break). Anything else, including an update
+      # of unknown type, keeps the whole PR for a human to look at.
+      - name: Check the update types
+        id: check
         env:
           UPDATES: ${{ steps.meta.outputs.updated-dependencies-json }}
         run: |
-          if jq -e 'any(.[]; .updateType == "version-update:semver-major")' <<< "$UPDATES" > /dev/null; then
-            echo "major=true" >> "$GITHUB_OUTPUT"
+          if jq -e 'length > 0 and all(.[];
+              .updateType == "version-update:semver-patch" or
+              (.updateType == "version-update:semver-minor" and
+                ((.prevVersion // "") | ltrimstr("v") | test("^[1-9]"))))' <<< "$UPDATES" > /dev/null; then
+            echo "safe=true" >> "$GITHUB_OUTPUT"
           else
-            echo "major=false" >> "$GITHUB_OUTPUT"
+            echo "safe=false" >> "$GITHUB_OUTPUT"
           fi
 
       # --auto only merges once every *required* status check on main has passed
       # (Build and Lint, set in branch protection), so a red PR never lands.
-      - name: Enable auto-merge (patch and minor only)
-        if: steps.major.outputs.major == 'false'
+      - name: Enable auto-merge (patch and stable minor only)
+        if: steps.check.outputs.safe == 'true'
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}

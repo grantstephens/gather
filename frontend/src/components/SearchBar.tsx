@@ -27,6 +27,7 @@ export function SearchBar() {
     if (q.length < 2) {
       setResults(EMPTY)
       setOpen(false)
+      setLoading(false)
       return
     }
 
@@ -39,8 +40,9 @@ export function SearchBar() {
           setResults(data)
           setOpen(true)
         })
-        .catch(() => setResults(EMPTY))
-        .finally(() => setLoading(false))
+        .catch(() => { if (!controller.signal.aborted) setResults(EMPTY) })
+        // an aborted request's successor is still loading
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 250)
 
     return () => { clearTimeout(timer); controller.abort() }
@@ -124,7 +126,7 @@ export function SearchBar() {
             <button
               key={tag.id}
               class="search-dropdown-item search-dropdown-tag"
-              onClick={() => navigate(`/tag/${tag.name}`)}
+              onClick={() => navigate(`/tag/${encodeURIComponent(tag.name)}`)}
             >
               <span class="search-dropdown-type">Tag</span>
               <span class="tag tag--small" style={tagStyle(tag.color)}>{tag.name}</span>

@@ -115,11 +115,8 @@ func eventLink(c Campaign, ev *core.Record, campaign string) string {
 func eventWhen(ev *core.Record, now time.Time, loc *time.Location) string {
 	start := ev.GetDateTime("start_datetime").Time()
 	if rule := ev.GetString("recurrence_rule"); rule != "" && !start.IsZero() {
-		if times, err := recurrence.Expand(rule, start, now, now.AddDate(0, 0, 90), loc); err == nil {
-			times = recurrence.FilterExceptions(times, ev.GetString("recurrence_exceptions"))
-			if len(times) > 0 {
-				return seo.LongDateTime(times[0], loc)
-			}
+		if next, ok := recurrence.Next(ev, now, loc); ok {
+			start = next
 		}
 	}
 	if start.IsZero() {
@@ -233,7 +230,8 @@ func RenderCampaign(c Campaign) (subject, htmlBody, textBody string, headers map
 	var tb strings.Builder
 	fmt.Fprintf(&tb, "%s\n%s\n\n", site, title)
 	if blurb := strings.TrimSpace(strings.ReplaceAll(c.Pick.GetString("blurb"), "\r", "")); blurb != "" {
-		tb.WriteString(blurb + "\n\n")
+		// Site-relative links don't work in an email.
+		tb.WriteString(relativeLink.ReplaceAllString(blurb, "${1}"+strings.ReplaceAll(base, "$", "$$")+"/${2}") + "\n\n")
 	}
 	tb.WriteString(textEvents.String())
 	fmt.Fprintf(&tb, "View on the web: %s\n\n--\nYou are receiving this because you subscribed to What's on this weekend from %s.\nUnsubscribe: %s\n", webURL, site, unsubPage)
@@ -256,6 +254,8 @@ func RenderCampaign(c Campaign) (subject, htmlBody, textBody string, headers map
 var (
 	blockEndRe = regexp.MustCompile(`(?is)</(?:p|h[1-6])>`)
 	hrefAttrRe = regexp.MustCompile(`(?i)href="([^"]+)"`)
+	// A markdown link or reference to a path on this site (not "//host").
+	relativeLink = regexp.MustCompile(`(\]\(|\]:[ \t]+)/([^/]|$)`)
 )
 
 // weaveCards drops each event's card straight after the first paragraph or

@@ -199,17 +199,17 @@ func TestUnsubscribeDeletes(t *testing.T) {
 	defer app.Cleanup()
 	rec := seedSubscriber(t, app, "bye@example.com", "confirmed", time.Now())
 
-	if !Unsubscribe(app, rec.GetString("unsubscribe_token")) {
-		t.Fatal("first unsubscribe should succeed")
+	if ok, err := Unsubscribe(app, rec.GetString("unsubscribe_token")); !ok || err != nil {
+		t.Fatalf("first unsubscribe = %v, %v", ok, err)
 	}
 	if n := len(allSubscribers(t, app)); n != 0 {
 		t.Errorf("record should be deleted, %d left", n)
 	}
-	if Unsubscribe(app, rec.GetString("unsubscribe_token")) {
-		t.Error("second unsubscribe should report false (already gone)")
+	if ok, err := Unsubscribe(app, rec.GetString("unsubscribe_token")); ok || err != nil {
+		t.Errorf("second unsubscribe = %v, %v; want false (already gone)", ok, err)
 	}
-	if Unsubscribe(app, "") {
-		t.Error("empty token must be false")
+	if ok, err := Unsubscribe(app, ""); ok || err != nil {
+		t.Errorf("empty token = %v, %v", ok, err)
 	}
 }
 

@@ -102,9 +102,7 @@ func TestRelayInbox_FollowIsPersistedAndAcceptedFromRelay(t *testing.T) {
 	app := newTestApp(t)
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
-	inboxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) }))
-	defer inboxSrv.Close()
-	actorSrv := mockActorServer(t, inboxSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	body := fmt.Sprintf(`{"type":"Follow","id":"https://remote.example/f/1","actor":%q,"object":%q}`, actorSrv.URL, testBase+"/ap/relay")
@@ -117,7 +115,7 @@ func TestRelayInbox_FollowIsPersistedAndAcceptedFromRelay(t *testing.T) {
 	if err != nil {
 		t.Fatalf("relay follower not saved: %v", err)
 	}
-	if f.GetString("inbox_url") != inboxSrv.URL {
+	if f.GetString("inbox_url") != actorSrv.URL+"/inbox" {
 		t.Errorf("inbox_url = %q", f.GetString("inbox_url"))
 	}
 	if n, _ := app.CountRecords("ap_followers"); n != 0 {
@@ -136,7 +134,7 @@ func TestRelayInbox_UndoFollowRemovesFollower(t *testing.T) {
 	createSettingsWithKeys(t, app)
 	addRelayFollower(t, app, "https://remote.example/a", "https://remote.example/a/inbox", "")
 
-	body := `{"type":"Undo","actor":"https://remote.example/a","object":{"type":"Follow","actor":"https://remote.example/a"}}`
+	body := `{"type":"Undo","actor":"https://remote.example/a","object":{"type":"Follow","actor":"https://remote.example/a","object":"` + testBase + `/ap/relay"}}`
 	if err := HandleRelayInbox(app, testBase, relayInboxRequest(body)); err != nil {
 		t.Fatal(err)
 	}

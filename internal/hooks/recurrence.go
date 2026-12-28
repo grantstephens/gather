@@ -16,6 +16,7 @@ func RegisterRecurrenceHooks(app core.App) {
 			if _, err := recurrence.ParseRule(rule); err != nil {
 				return validation.Errors{"recurrence_rule": validation.NewError("validation_invalid_rrule", err.Error())}
 			}
+			e.Record.Set("recurrence_rule", recurrence.NormalizeRule(rule))
 		}
 		return e.Next()
 	})

@@ -1,5 +1,5 @@
 import { Event } from './pocketbase'
-import { format } from 'date-fns'
+import { siteDate } from './siteTime'
 
 export function shuffle<T>(array: T[]): T[] {
   const result = [...array]
@@ -16,7 +16,7 @@ export function groupEventsByDayShuffled(
 ): Map<string, Event[]> {
   const byDay = new Map<string, Event[]>()
   for (const event of events) {
-    const dateKey = format(event.start_datetime, 'yyyy-MM-dd') ?? ''
+    const dateKey = siteDate(event.start_datetime)
     if (!byDay.has(dateKey)) byDay.set(dateKey, [])
     byDay.get(dateKey)!.push(event)
   }

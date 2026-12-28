@@ -154,7 +154,12 @@ func eventToNote(event *core.Record, baseURL string, loc *time.Location) Note {
 	// Published is when the Note was posted to the fediverse, not when the event occurs.
 	// Mastodon sorts by this field, so using start_datetime would push future events
 	// to the wrong position in followers' feeds.
-	published := event.GetDateTime("created").Time()
+	// Mastodon leaves anything published hours ago out of home timelines, so
+	// this is when the post went out, not when the event was submitted.
+	published := event.GetDateTime("ap_posted_at").Time()
+	if published.IsZero() {
+		published = event.GetDateTime("created").Time()
+	}
 	if published.IsZero() {
 		published = time.Now()
 	}

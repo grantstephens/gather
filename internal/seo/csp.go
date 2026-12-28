@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/pocketbase/pocketbase/core"
 )
 
 var srcAttrPattern = regexp.MustCompile(`(?i)src\s*=\s*["'](https?://[^"']+)["']`)
@@ -38,15 +40,31 @@ func OriginFromURL(rawURL string) string {
 	return fmt.Sprintf("%s://%s", u.Scheme, u.Host)
 }
 
+// SiteCSP is the policy for the site configured by the settings record: the
+// origins custom_head loads from, the Umami script's and, when analytics are
+// collected on another host, that host.
+func SiteCSP(settings *core.Record) string {
+	origins := ExtractExternalOrigins(settings.GetString("custom_head"))
+	if o := OriginFromURL(settings.GetString("umami_src")); o != "" {
+		origins = append(origins, o)
+	}
+	return BuildCSP(origins, OriginFromURL(settings.GetString("umami_host_url")))
+}
+
 // BuildCSP returns the full Content-Security-Policy header value.
 // extraOrigins (derived from custom_head) are added to script-src and connect-src.
-func BuildCSP(extraOrigins []string) string {
+func BuildCSP(extraOrigins []string, connectOrigins ...string) string {
 	scriptSrc := "'self' 'sha256-tBGiZqQH9MMf5f20bIZnnQz1p4lvVBHKyBmzgeAIBcE=' 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='"
 	connectSrc := "'self' https://nominatim.openstreetmap.org"
 	if len(extraOrigins) > 0 {
 		extra := strings.Join(extraOrigins, " ")
 		scriptSrc += " " + extra
 		connectSrc += " " + extra
+	}
+	for _, origin := range connectOrigins {
+		if origin != "" {
+			connectSrc += " " + origin
+		}
 	}
 	return fmt.Sprintf(
 		"default-src 'self'; "+
@@ -57,6 +75,7 @@ func BuildCSP(extraOrigins []string) string {
 			"connect-src %s; "+
 			"frame-ancestors 'none'; "+
 			"object-src 'none'; "+
+			"form-action 'self'; "+
 			"base-uri 'self'",
 		scriptSrc, connectSrc,
 	)

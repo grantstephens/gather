@@ -69,10 +69,8 @@ func GeneratePicksIndexHTML(app core.App, baseURL string) ([]byte, error) {
 		}
 		blurb := truncateText(StripMarkdownInline(p.GetString("blurb")), 160)
 		dateStr := ""
-		if sd := p.GetString("start_date"); sd != "" {
-			if t, err := time.Parse("2006-01-02", sd); err == nil {
-				dateStr = t.Format("2 January 2006")
-			}
+		if t := p.GetDateTime("start_date").Time(); !t.IsZero() {
+			dateStr = t.Format("2 January 2006")
 		}
 		items = append(items, picksListItem{
 			Title:     p.GetString("title"),

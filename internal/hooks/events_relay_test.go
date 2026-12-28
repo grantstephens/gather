@@ -39,6 +39,7 @@ func relayFixture(t *testing.T) *tests.TestApp {
 	if err := app.Save(f); err != nil {
 		t.Fatal(err)
 	}
+	hooks.RegisterModerationHooks(app) // sets published_at
 	hooks.RegisterEventHooks(app, "https://example.com")
 	return app
 }
@@ -141,6 +142,32 @@ func TestEventHooks_CancelledThenDraftedSendsDelete(t *testing.T) {
 func TestEventHooks_CancelledThenRepublishedSendsUpdate(t *testing.T) {
 	app := relayFixture(t)
 	defer app.Cleanup()
+	e := saveEvent(t, app, "published")
+	queuedTypes(t, app)
+	e.Set("status", "cancelled")
+	if err := app.Save(e); err != nil {
+		t.Fatal(err)
+	}
+	queuedTypes(t, app)
+	e, err := app.FindRecordById("events", e.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Set("status", "published")
+	if err := app.Save(e); err != nil {
+		t.Fatal(err)
+	}
+
+	// the first Create, then an Update for cancelling and one for republishing
+	got := queuedTypes(t, app)
+	if got["Update"] != 2 || got["Create"] != 1 {
+		t.Errorf("queued = %v, want two Updates and no second Create", got)
+	}
+}
+
+func TestEventHooks_RejectedThenPublishedSendsCreate(t *testing.T) {
+	app := relayFixture(t)
+	defer app.Cleanup()
 	e := saveEvent(t, app, "cancelled")
 	e.Set("status", "published")
 	if err := app.Save(e); err != nil {
@@ -148,8 +175,8 @@ func TestEventHooks_CancelledThenRepublishedSendsUpdate(t *testing.T) {
 	}
 
 	got := queuedTypes(t, app)
-	if got["Update"] != 1 || got["Create"] != 0 {
-		t.Errorf("queued = %v, want one Update and no Create", got)
+	if got["Create"] != 1 || got["Announce"] != 1 || got["Update"] != 0 {
+		t.Errorf("queued = %v, want a Create and its Announce", got)
 	}
 }
 
@@ -388,5 +415,33 @@ func TestEventHooks_NothingQueuedWhenFederationIsOff(t *testing.T) {
 
 	if got := queuedTypes(t, app); len(got) != 0 {
 		t.Errorf("federation is off, but queued %v", got)
+	}
+}
+
+func TestEventHooks_PublishingAnAnonymousDraftForgetsTheAddress(t *testing.T) {
+	app := relayFixture(t)
+	defer app.Cleanup()
+	e := saveEvent(t, app, "draft")
+	e.Set("author_email", "shy@example.test")
+	if err := app.Save(e); err != nil {
+		t.Fatal(err)
+	}
+	e, err := app.FindRecordById("events", e.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.Set("status", "published")
+	if err := app.Save(e); err != nil {
+		t.Fatal(err)
+	}
+
+	queuedTypes(t, app) // let the background work finish
+	got, err := app.FindRecordById("events", e.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.GetString("author_email") != "" {
+		t.Error("the submitter's address was kept")
 	}
 }

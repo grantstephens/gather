@@ -35,7 +35,7 @@ make reset         # Clean everything including database
 
 ### Production
 ```bash
-make prod          # Build, setup admin, seed, and start server
+make prod          # Build and start server
 ```
 
 **Dev URLs:**
@@ -153,7 +153,7 @@ Files are `17093000NN_<name>.go`. Don't guess the next number: derive it from `o
 
 - **Workflows** (`.github/workflows/`): `build.yml` (`go test -race ./...` with SQLite, `modernc.org`, left uninstrumented for speed, job `build`), `lint.yml` (golangci-lint + gofumpt, job `golangci-lint`), `docker-publish.yml` (multi-arch image to GHCR), `dependabot-automerge.yml`.
 - **`main` is protected**: it requires `build` and `golangci-lint`; admins can still push (GitHub then notes a bypass). Prefer a PR when someone else's work is involved.
-- **Dependabot** groups updates weekly for gomod, npm (`/frontend`), github-actions and docker. Patch/minor PRs auto-merge once the checks pass; any major in a group holds the whole PR for a manual check (for example, run the app and click through). It does not bump the `go` directive in `go.mod`.
+- **Dependabot** groups updates weekly for gomod, npm (`/frontend`), github-actions and docker. Patch and 1.0+ minor PRs auto-merge once the checks pass; any major, 0.x minor or unknown update type in a group holds the whole PR for a manual check (for example, run the app and click through). It does not bump the `go` directive in `go.mod`.
 - **Auto-merges don't trigger other workflows** (they use the workflow token), so `docker-publish.yml` also runs weekly and on `workflow_dispatch` to keep `:latest` fresh.
 - **Releases**: `gh release create vX.Y.Z --target main` publishes the release, which triggers the Docker build. Image tags have no `v` prefix: `X.Y.Z`, `X.Y`, `sha-<commit>`, `latest`. Before cutting one, re-check migration numbering (see above) and that CI on `main` is green.
 - **PRs from first-time contributors** need their workflow runs approved in the Actions tab (or via the API) before the checks start.

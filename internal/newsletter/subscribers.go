@@ -1,6 +1,7 @@
 package newsletter
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"html"
@@ -154,16 +155,23 @@ func Confirm(app core.App, token string, now time.Time) bool {
 	return app.Save(rec) == nil
 }
 
-// Unsubscribe hard-deletes the subscriber. Unknown tokens return false.
-func Unsubscribe(app core.App, token string) bool {
+// Unsubscribe hard-deletes the subscriber. An unknown token reports false
+// without an error.
+func Unsubscribe(app core.App, token string) (bool, error) {
 	if token == "" {
-		return false
+		return false, nil
 	}
 	rec, err := app.FindFirstRecordByFilter(subscribersCol, "unsubscribe_token = {:t}", dbx.Params{"t": token})
-	if err != nil {
-		return false
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
 	}
-	return app.Delete(rec) == nil
+	if err != nil {
+		return false, err
+	}
+	if err := app.Delete(rec); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // PurgePending deletes unconfirmed signups whose last confirmation went out
@@ -199,7 +207,8 @@ func siteName(app core.App) string {
 	return "Gather"
 }
 
-// SendConfirmation emails the double opt-in link.
+// SendConfirmation emails the double opt-in link. If it can't be sent, the
+// resend cooldown is lifted so that signing up again tries again.
 func SendConfirmation(app core.App, pc *PendingConfirmation) error {
 	name := siteName(app)
 	privacyHTML, privacyText := "", ""
@@ -222,5 +231,12 @@ func SendConfirmation(app core.App, pc *PendingConfirmation) error {
 		HTML:    htmlBody,
 		Text:    textBody,
 	}
-	return app.NewMailClient().Send(msg)
+	err := app.NewMailClient().Send(msg)
+	if err != nil {
+		if _, uerr := app.DB().Update(subscribersCol, dbx.Params{"confirm_sent_at": ""},
+			dbx.HashExp{"email": pc.To, "status": "pending"}).Execute(); uerr != nil {
+			app.Logger().Error("newsletter: failed to lift the resend cooldown", "error", uerr)
+		}
+	}
+	return err
 }

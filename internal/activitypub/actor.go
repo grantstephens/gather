@@ -122,6 +122,7 @@ func EnsureKeypair(app core.App) error {
 		settings.Set("weekend_picks_enabled", true)
 		settings.Set("anonymous_submissions_enabled", true)
 		settings.Set("moderation_enabled", true)
+		settings.Set("ap_event_lead_days", 3)
 	}
 
 	if settings.GetString("ap_private_key") != "" {

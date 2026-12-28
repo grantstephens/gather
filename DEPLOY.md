@@ -22,7 +22,7 @@ services:
       - gather_data:/app/pb_data
     environment:
       - PB_ADMIN_EMAIL=admin@example.com
-      - PB_ADMIN_PASSWORD=changeme
+      - PB_ADMIN_PASSWORD=a-long-random-password
       - BASE_URL=https://your-domain.com
       - PB_ENCRYPTION_KEY=
       - TZ=UTC
@@ -38,9 +38,9 @@ Edit the environment variables before starting:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `PB_ADMIN_EMAIL` | Yes | PocketBase superuser email |
-| `PB_ADMIN_PASSWORD` | Yes | PocketBase superuser password — **change this!** |
+| `PB_ADMIN_PASSWORD` | Yes | PocketBase superuser password — **change this!** Reapplied on every restart, so change it here, not in the dashboard. |
 | `BASE_URL` | Yes | Your public URL — used for ActivityPub, feeds, and email links |
-| `PB_ENCRYPTION_KEY` | Recommended | Encryption key for sensitive fields. Generate: `openssl rand -hex 32` |
+| `PB_ENCRYPTION_KEY` | Recommended | Encrypts the stored PocketBase settings, such as the SMTP password (not the ActivityPub keys). 32 characters, from `openssl rand -hex 16` (16 and 24 also work); any other length is ignored with a warning. Settings saved without a key are read as before and encrypted on the next start. Keep the key: without it an encrypted site won't start |
 | `TZ` | **Required** | IANA name of the zone your events happen in (e.g. `Europe/London`). Recurring events repeat on local dates in this zone ("2nd Tuesday", weekly at 19:00 across DST changes), and iCal feeds write them in it. Also sets the offset in JSON-LD dates, the 09:00 Fediverse posting time, the newsletter schedule and the times sent to Mobilizon (which falls back to `Europe/London` when unset). Set it before adding recurring events: changing it later can move them to a different day and bring back cancelled occurrences. |
 
 ### 4. Start
@@ -159,7 +159,7 @@ curl http://localhost:8090/api/health
 ## Security Checklist
 
 - [ ] Change default `PB_ADMIN_PASSWORD` to something strong
-- [ ] Set `PB_ENCRYPTION_KEY` (`openssl rand -hex 32`)
+- [ ] Set `PB_ENCRYPTION_KEY` (`openssl rand -hex 16`)
 - [ ] Set correct `BASE_URL` with your domain
 - [ ] Use HTTPS via a reverse proxy
 - [ ] Only expose port 8090 through the proxy — don't bind it to 0.0.0.0 publicly

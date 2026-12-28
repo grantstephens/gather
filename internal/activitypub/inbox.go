@@ -25,20 +25,70 @@ import (
 
 var ErrUnauthorized = errors.New("unauthorized")
 
+// errGone is returned for an actor its server says has been deleted.
+var errGone = errors.New("actor is gone")
+
 type cachedKey struct {
 	key       *rsa.PublicKey
 	owner     string // the actor the key speaks for
 	fetchedAt time.Time
+	usedAt    time.Time
 }
 
-var keyCache sync.Map // map[string]*cachedKey
-
 const (
-	keyCacheTTL = 5 * time.Minute
+	keyCacheTTL   = 5 * time.Minute
+	maxCachedKeys = 256
+	// maxIDLen bounds the ids a stranger sends that are kept or passed on.
+	maxIDLen = 2048
+	// Larger keys make checking a signature expensive enough to be an attack.
+	minKeyBits = 1024
+	maxKeyBits = 8192
 	// maxSignatureAge bounds how long a captured request stays replayable.
 	maxSignatureAge = 12 * time.Hour
 	maxRemoteDoc    = 1 << 20
 )
+
+// keyCache holds keys that have verified a signature, least recently used out
+// first. A key id is the URL of the key, so sites in one process can share it.
+var keyCache = &keyLRU{keys: map[string]*cachedKey{}}
+
+type keyLRU struct {
+	mu   sync.Mutex
+	keys map[string]*cachedKey
+}
+
+func (c *keyLRU) get(keyID string) (*cachedKey, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	ck, ok := c.keys[keyID]
+	if !ok {
+		return nil, false
+	}
+	if time.Since(ck.fetchedAt) >= keyCacheTTL {
+		delete(c.keys, keyID)
+		return nil, false
+	}
+	ck.usedAt = time.Now()
+	return ck, true
+}
+
+func (c *keyLRU) put(keyID string, ck *cachedKey) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.keys[keyID]; !ok && len(c.keys) >= maxCachedKeys {
+		var oldest string
+		var at time.Time
+		for id, k := range c.keys {
+			if oldest == "" || k.usedAt.Before(at) {
+				oldest, at = id, k.usedAt
+			}
+		}
+		delete(c.keys, oldest)
+	}
+	ck.usedAt = time.Now()
+	// keyID is a slice of the Signature header, which can be large
+	c.keys[strings.Clone(keyID)] = ck
+}
 
 // signatureVerifier can be replaced in tests to skip HTTP signature checking.
 var signatureVerifier = verifyHTTPSignature
@@ -50,42 +100,164 @@ type IncomingActivity struct {
 	Object json.RawMessage `json:"object"`
 }
 
+// localInbox is one of our actors' inboxes, and where its followers are kept.
+type localInbox struct {
+	actorID  string
+	table    string
+	subject  string // place or town key, for ap_subject_followers
+	acceptID string // prefix of the Accept activities' ids
+}
+
 func HandleInbox(app core.App, baseURL string, r *http.Request) error {
+	return receive(app, baseURL, r, localInbox{
+		actorID:  baseURL + "/ap/actor",
+		table:    "ap_followers",
+		acceptID: baseURL + "/ap/activities/accept",
+	})
+}
+
+// receive handles an activity POSTed to one of our inboxes.
+func receive(app core.App, baseURL string, r *http.Request, in localInbox) error {
 	data, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if err != nil {
 		return err
+	}
+	var a IncomingActivity
+	parseErr := json.Unmarshal(data, &a)
+
+	// A deleted account's key can't be fetched any more, so its Delete can't be
+	// verified. Its own server saying it is gone is proof enough.
+	if parseErr == nil && a.Type == "Delete" && a.Actor != "" && objectID(a.Object) == a.Actor {
+		forgetIfGone(app, baseURL, a.Actor)
+		return nil
 	}
 
 	if err := signatureVerifier(app, baseURL, r, data); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnauthorized, err)
 	}
-
-	var activity IncomingActivity
-	if err := json.Unmarshal(data, &activity); err != nil {
-		app.Logger().Error("ap-inbox: failed to parse activity", "error", err, "body", string(data[:min(len(data), 512)]))
-		return err
+	if parseErr != nil {
+		app.Logger().Error("ap-inbox: failed to parse activity", "error", parseErr, "body", string(data[:min(len(data), 512)]))
+		return parseErr
 	}
 
-	app.Logger().Info("ap-inbox: received activity", "type", activity.Type, "actor", activity.Actor, "id", activity.ID)
+	app.Logger().Info("ap-inbox: received activity", "type", a.Type, "actor", a.Actor, "inbox", in.actorID)
 
-	switch activity.Type {
+	switch a.Type {
 	case "Follow":
-		background.Go(app, func() {
-			if err := handleFollow(app, baseURL, activity); err != nil {
-				app.Logger().Error("ap-inbox: failed to handle Follow", "actor", activity.Actor, "error", err)
+		// The signature doesn't say who the request was meant for; the object does.
+		if objectID(a.Object) != in.actorID || len(a.ID) > maxIDLen || len(a.Actor) > maxIDLen {
+			app.Logger().Info("ap-inbox: ignoring Follow of something else", "actor", a.Actor, "inbox", in.actorID)
+			return nil
+		}
+		inOrder(app, a.Actor, func() {
+			if err := handleFollow(app, baseURL, in, a); err != nil {
+				app.Logger().Error("ap-inbox: failed to handle Follow", "actor", a.Actor, "error", err)
 			}
 		})
 	case "Undo":
-		background.Go(app, func() {
-			if err := handleUndo(app, activity); err != nil {
-				app.Logger().Error("ap-inbox: failed to handle Undo", "actor", activity.Actor, "error", err)
+		var follow struct {
+			Type   string          `json:"type"`
+			Object json.RawMessage `json:"object"`
+		}
+		if err := json.Unmarshal(a.Object, &follow); err != nil || follow.Type != "Follow" || objectID(follow.Object) != in.actorID {
+			return nil
+		}
+		inOrder(app, a.Actor, func() {
+			if err := handleUndo(app, in, a.Actor); err != nil {
+				app.Logger().Error("ap-inbox: failed to handle Undo", "actor", a.Actor, "error", err)
 			}
 		})
 	default:
-		app.Logger().Info("ap-inbox: ignoring activity type", "type", activity.Type, "actor", activity.Actor)
+		app.Logger().Info("ap-inbox: ignoring activity type", "type", a.Type, "actor", a.Actor)
 	}
-
 	return nil
+}
+
+// objectID reads an activity's object, given as an id or as an embedded object.
+func objectID(raw json.RawMessage) string {
+	var id string
+	if json.Unmarshal(raw, &id) == nil {
+		return id
+	}
+	var obj struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(raw, &obj)
+	return obj.ID
+}
+
+type actorQueue struct {
+	mu   sync.Mutex
+	last map[string]chan struct{}
+}
+
+// inOrder runs f in the background, after everything queued before it for the
+// same remote actor. A Follow waits on a remote fetch, and the Undo that comes
+// after it must not overtake it.
+func inOrder(app core.App, actor string, f func()) {
+	q := app.Store().GetOrSet("gather.ap.inbox", func() any {
+		return &actorQueue{last: map[string]chan struct{}{}}
+	}).(*actorQueue)
+
+	done := make(chan struct{})
+	q.mu.Lock()
+	prev := q.last[actor]
+	q.last[actor] = done
+	q.mu.Unlock()
+
+	background.Go(app, func() {
+		defer func() {
+			close(done)
+			q.mu.Lock()
+			if q.last[actor] == done {
+				delete(q.last, actor)
+			}
+			q.mu.Unlock()
+		}()
+		if prev != nil {
+			<-prev
+		}
+		f()
+	})
+}
+
+var followerTables = []string{"ap_followers", "ap_relay_followers", "ap_subject_followers"}
+
+// removeFollowers deletes the followers of any of our actors that match filter.
+func removeFollowers(app core.App, filter, value string) error {
+	for _, table := range followerTables {
+		records, err := app.FindRecordsByFilter(table, filter, "", 0, 0, map[string]any{"v": value})
+		if err != nil {
+			return err
+		}
+		for _, r := range records {
+			if err := app.Delete(r); err != nil {
+				return err
+			}
+			app.Logger().Info("ap-inbox: removed follower", "actor", r.GetString("actor_url"), "table", table)
+		}
+	}
+	return nil
+}
+
+// forgetIfGone removes a follower whose server answers 410 for it.
+func forgetIfGone(app core.App, baseURL, actor string) {
+	// only fetch for actors we know, not for any URL a stranger sends
+	known := slices.ContainsFunc(followerTables, func(table string) bool {
+		_, err := app.FindFirstRecordByFilter(table, "actor_url = {:v}", map[string]any{"v": actor})
+		return err == nil
+	})
+	if !known {
+		return
+	}
+	inOrder(app, actor, func() {
+		if _, err := fetchActor(app, baseURL, actor); !errors.Is(err, errGone) {
+			return
+		}
+		if err := removeFollowers(app, "actor_url = {:v}", actor); err != nil {
+			app.Logger().Error("ap-inbox: failed to remove deleted actor", "actor", actor, "error", err)
+		}
+	})
 }
 
 // verifyHTTPSignature checks the HTTP Signature header on an incoming inbox request.
@@ -97,8 +269,8 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 
 	params := parseSignatureHeader(sigHeader)
 	keyID := params["keyId"]
-	if keyID == "" {
-		return fmt.Errorf("missing keyId in Signature header")
+	if keyID == "" || len(keyID) > maxIDLen {
+		return fmt.Errorf("missing or oversized keyId in Signature header")
 	}
 	headersList := strings.Fields(params["headers"])
 	// Anything left out of the signature can be changed by whoever replays it.
@@ -106,6 +278,10 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 		if !slices.Contains(headersList, h) {
 			return fmt.Errorf("signature does not cover %s", h)
 		}
+	}
+	// Otherwise a server can replay here what one of its users signed for it.
+	if !isOurHost(r.Host, baseURL) {
+		return fmt.Errorf("request is for another host: %q", r.Host)
 	}
 	sent, err := http.ParseTime(r.Header.Get("Date"))
 	if err != nil || time.Since(sent).Abs() > maxSignatureAge {
@@ -143,6 +319,7 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 	if err := rsa.VerifyPKCS1v15(remote.key, crypto.SHA256, hashed[:], sigBytes); err != nil {
 		return fmt.Errorf("signature verification failed: %w", err)
 	}
+	keyCache.put(keyID, remote)
 
 	// A valid signature only proves who sent it, not who the activity says did it.
 	var activity struct {
@@ -156,6 +333,19 @@ func verifyHTTPSignature(app core.App, baseURL string, r *http.Request, body []b
 	}
 
 	return nil
+}
+
+// isOurHost reports whether a request's Host names the host of baseURL.
+func isOurHost(host, baseURL string) bool {
+	base, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	defaultPort := ":443"
+	if base.Scheme == "http" {
+		defaultPort = ":80"
+	}
+	return strings.EqualFold(strings.TrimSuffix(host, defaultPort), strings.TrimSuffix(base.Host, defaultPort))
 }
 
 // checkDigest requires a SHA-256 Digest header matching the body.
@@ -189,36 +379,15 @@ func parseSignatureHeader(header string) map[string]string {
 }
 
 // fetchPublicKey retrieves an RSA public key and its owner from a remote actor's keyId URL.
-// Results are cached for keyCacheTTL to avoid hammering remote servers on every inbox request.
+// It answers from keyCache, which only holds keys that have verified a signature,
+// to avoid hammering remote servers on every inbox request.
 // Only public addresses are contacted.
 func fetchPublicKey(app core.App, baseURL, keyID string) (*cachedKey, error) {
-	// Check cache first
-	if cached, ok := keyCache.Load(keyID); ok {
-		ck := cached.(*cachedKey)
-		if time.Since(ck.fetchedAt) < keyCacheTTL {
-			return ck, nil
-		}
-		// Expired — delete and re-fetch
-		keyCache.Delete(keyID)
+	if ck, ok := keyCache.get(keyID); ok {
+		return ck, nil
 	}
 
-	privKey, err := loadPrivateKey(app)
-	if err != nil {
-		return nil, fmt.Errorf("load private key: %w", err)
-	}
-
-	req, err := http.NewRequest("GET", keyID, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Accept", "application/activity+json")
-
-	if err := signGetRequest(privKey, req, baseURL+"/ap/actor#main-key"); err != nil {
-		return nil, fmt.Errorf("sign key fetch: %w", err)
-	}
-
-	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
-	resp, err := client.Do(req)
+	resp, err := signedGet(app, baseURL, keyID)
 	if err != nil {
 		return nil, err
 	}
@@ -238,25 +407,9 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*cachedKey, error) {
 		return nil, fmt.Errorf("decode key JSON: %w", err)
 	}
 
-	block, _ := pem.Decode([]byte(actor.PublicKey.PublicKeyPem))
-	if block == nil {
-		return nil, fmt.Errorf("failed to decode PEM block from %s", keyID)
-	}
-	var rsaKey *rsa.PublicKey
-	if block.Type == "RSA PUBLIC KEY" { // PKCS#1, as published by Mobilizon
-		rsaKey, err = x509.ParsePKCS1PublicKey(block.Bytes)
-		if err != nil {
-			return nil, fmt.Errorf("parse public key from %s: %w", keyID, err)
-		}
-	} else {
-		pubKey, err := x509.ParsePKIXPublicKey(block.Bytes)
-		if err != nil {
-			return nil, fmt.Errorf("parse public key from %s: %w", keyID, err)
-		}
-		var ok bool
-		if rsaKey, ok = pubKey.(*rsa.PublicKey); !ok {
-			return nil, fmt.Errorf("public key from %s is not RSA", keyID)
-		}
+	rsaKey, err := parsePublicKey(actor.PublicKey.PublicKeyPem)
+	if err != nil {
+		return nil, fmt.Errorf("public key from %s: %w", keyID, err)
 	}
 
 	// A server can only vouch for its own actors. Compared against the URL that
@@ -267,87 +420,131 @@ func fetchPublicKey(app core.App, baseURL, keyID string) (*cachedKey, error) {
 	if owner == "" {
 		owner = served.String()
 	}
-	if u, err := url.Parse(owner); err != nil || u.Scheme != served.Scheme || !strings.EqualFold(u.Host, served.Host) {
-		return nil, fmt.Errorf("key %s claims an owner on another server: %q", keyID, owner)
+	if len(owner) > maxIDLen || !sameOrigin(owner, &served) {
+		return nil, fmt.Errorf("key %s claims an owner on another server", keyID)
 	}
 
-	ck := &cachedKey{key: rsaKey, owner: owner, fetchedAt: time.Now()}
-	keyCache.Store(keyID, ck)
-	return ck, nil
+	return &cachedKey{key: rsaKey, owner: owner, fetchedAt: time.Now()}, nil
 }
 
-// followMu serialises the find-or-create of a follower row.
-var followMu sync.Mutex
-
-func handleFollow(app core.App, baseURL string, activity IncomingActivity) error {
-	actorInfo, err := fetchActor(app, baseURL, activity.Actor)
-	if err != nil {
-		return fmt.Errorf("fetchActor %s: %w", activity.Actor, err)
+func parsePublicKey(pemData string) (*rsa.PublicKey, error) {
+	block, _ := pem.Decode([]byte(pemData))
+	if block == nil {
+		return nil, errors.New("failed to decode PEM block")
 	}
-
-	collection, err := app.FindCollectionByNameOrId("ap_followers")
-	if err != nil {
-		return err
-	}
-
-	// Follows are handled in goroutines and remote servers retry them, so the
-	// find-or-create must be atomic or the same actor gets two follower rows
-	// (and every post is then delivered twice). One process owns the database,
-	// so a mutex is enough; it is held only for the DB work, never the fetch.
-	followMu.Lock()
-	existing, _ := app.FindFirstRecordByFilter("ap_followers", "actor_url = {:url}", map[string]any{"url": activity.Actor})
-	if existing != nil {
-		followMu.Unlock()
-		app.Logger().Info("ap-inbox: already following, re-sending Accept", "actor", activity.Actor)
+	var key *rsa.PublicKey
+	if block.Type == "RSA PUBLIC KEY" { // PKCS#1, as published by Mobilizon
+		var err error
+		if key, err = x509.ParsePKCS1PublicKey(block.Bytes); err != nil {
+			return nil, err
+		}
 	} else {
-		record := core.NewRecord(collection)
-		record.Set("actor_url", activity.Actor)
-		record.Set("inbox_url", actorInfo.Inbox)
-		record.Set("shared_inbox_url", actorInfo.SharedInbox)
-
-		err := app.Save(record)
-		followMu.Unlock()
+		parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
 		if err != nil {
+			return nil, err
+		}
+		var ok bool
+		if key, ok = parsed.(*rsa.PublicKey); !ok {
+			return nil, errors.New("not an RSA key")
+		}
+	}
+	if bits := key.N.BitLen(); bits < minKeyBits || bits > maxKeyBits {
+		return nil, fmt.Errorf("RSA key of %d bits, want %d to %d", bits, minKeyBits, maxKeyBits)
+	}
+	return key, nil
+}
+
+func sameOrigin(rawURL string, origin *url.URL) bool {
+	u, err := url.Parse(rawURL)
+	return err == nil && u.Scheme == origin.Scheme && strings.EqualFold(u.Host, origin.Host)
+}
+
+// handleFollow stores the follower and queues an Accept. Call it through
+// inOrder: remote servers retry Follows, and two running at once would make two
+// follower rows and so deliver every post twice.
+func handleFollow(app core.App, baseURL string, in localInbox, a IncomingActivity) error {
+	info, err := fetchActor(app, baseURL, a.Actor)
+	if err != nil {
+		return fmt.Errorf("fetchActor %s: %w", a.Actor, err)
+	}
+
+	filter, params := in.follower(a.Actor)
+	if existing, _ := app.FindFirstRecordByFilter(in.table, filter, params); existing == nil {
+		col, err := app.FindCollectionByNameOrId(in.table)
+		if err != nil {
+			return err
+		}
+		record := core.NewRecord(col)
+		if in.subject != "" {
+			record.Set("subject", in.subject)
+		}
+		record.Set("actor_url", a.Actor)
+		record.Set("inbox_url", info.Inbox)
+		record.Set("shared_inbox_url", info.SharedInbox)
+		if err := app.Save(record); err != nil {
 			return fmt.Errorf("save follower: %w", err)
 		}
-		app.Logger().Info("ap-inbox: saved new follower", "actor", activity.Actor, "inbox", actorInfo.Inbox)
+		app.Logger().Info("ap-inbox: saved new follower", "actor", a.Actor, "inbox", info.Inbox)
 	}
 
 	accept := Activity{
 		Context: "https://www.w3.org/ns/activitystreams",
 		Type:    "Accept",
-		ID:      fmt.Sprintf("%s/ap/activities/accept/%d", baseURL, time.Now().UnixNano()),
-		Actor:   baseURL + "/ap/actor",
-		To:      []string{activity.Actor},
-		Object:  activity,
+		ID:      fmt.Sprintf("%s/%d", in.acceptID, time.Now().UnixNano()),
+		Actor:   in.actorID,
+		To:      []string{a.Actor},
+		// rebuilt, so that we never sign and send on whatever else was in it
+		Object: map[string]string{"id": a.ID, "type": "Follow", "actor": a.Actor, "object": in.actorID},
 	}
+	return queueAccept(app, accept, info.Inbox)
+}
 
-	if err := QueueDelivery(app, accept, actorInfo.Inbox); err != nil {
+// queueAccept queues an Accept in place of any still waiting for the same
+// follower, so that repeating a Follow can't pile them up.
+func queueAccept(app core.App, accept Activity, inboxURL string) error {
+	queued, err := app.FindRecordsByFilter("ap_delivery_queue", "inbox_url = {:i}", "", 0, 0, map[string]any{"i": inboxURL})
+	if err != nil {
+		return err
+	}
+	for _, r := range queued {
+		var old struct {
+			Type  string   `json:"type"`
+			Actor string   `json:"actor"`
+			To    []string `json:"to"`
+		}
+		if json.Unmarshal([]byte(r.GetString("activity")), &old) != nil {
+			continue
+		}
+		if old.Type == "Accept" && old.Actor == accept.Actor && slices.Equal(old.To, accept.To) {
+			if err := app.Delete(r); err != nil {
+				return err
+			}
+		}
+	}
+	if err := QueueDelivery(app, accept, inboxURL); err != nil {
 		return fmt.Errorf("queue Accept delivery: %w", err)
 	}
-	app.Logger().Info("ap-inbox: Accept queued", "actor", activity.Actor, "inbox", actorInfo.Inbox)
 	return nil
 }
 
-func handleUndo(app core.App, activity IncomingActivity) error {
-	var undoObject struct {
-		Type string `json:"type"`
+// follower is the filter matching actor's follow of this inbox.
+func (in localInbox) follower(actor string) (string, map[string]any) {
+	if in.subject == "" {
+		return "actor_url = {:u}", map[string]any{"u": actor}
 	}
-	if err := json.Unmarshal(activity.Object, &undoObject); err != nil {
+	return "subject = {:s} && actor_url = {:u}", map[string]any{"s": in.subject, "u": actor}
+}
+
+func handleUndo(app core.App, in localInbox, actor string) error {
+	filter, params := in.follower(actor)
+	follower, err := app.FindFirstRecordByFilter(in.table, filter, params)
+	if err != nil {
+		return nil // already gone
+	}
+	if err := app.Delete(follower); err != nil {
 		return err
 	}
-
-	if undoObject.Type == "Follow" {
-		follower, err := app.FindFirstRecordByFilter("ap_followers", "actor_url = {:url}", map[string]any{"url": activity.Actor})
-		if err != nil {
-			return nil // already gone
-		}
-		if err := app.Delete(follower); err != nil {
-			return err
-		}
-		app.Logger().Info("ap-inbox: removed follower", "actor", activity.Actor)
-	}
-
+	app.Logger().Info("ap-inbox: removed follower", "actor", actor, "table", in.table)
 	return nil
 }
 
@@ -356,29 +553,41 @@ type ActorInfo struct {
 	SharedInbox string
 }
 
-func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
+// signedGet fetches a remote document, signed as the instance actor.
+func signedGet(app core.App, baseURL, target string) (*http.Response, error) {
 	privKey, err := loadPrivateKey(app)
 	if err != nil {
 		return nil, fmt.Errorf("load private key: %w", err)
 	}
 
-	req, err := http.NewRequest("GET", actorURL, nil)
+	req, err := http.NewRequest("GET", target, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/activity+json")
 
 	if err := signGetRequest(privKey, req, baseURL+"/ap/actor#main-key"); err != nil {
-		return nil, fmt.Errorf("sign actor fetch: %w", err)
+		return nil, fmt.Errorf("sign fetch: %w", err)
 	}
 
 	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
-	resp, err := client.Do(req)
+	return client.Do(req)
+}
+
+func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
+	self, err := url.Parse(actorURL)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := signedGet(app, baseURL, actorURL)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusGone {
+		return nil, errGone
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("actor fetch returned %d", resp.StatusCode)
 	}
@@ -394,8 +603,12 @@ func fetchActor(app core.App, baseURL, actorURL string) (*ActorInfo, error) {
 		return nil, fmt.Errorf("decode actor JSON: %w", err)
 	}
 
-	if actor.Inbox == "" {
-		return nil, fmt.Errorf("actor has no inbox URL")
+	// An actor elsewhere could otherwise point our deliveries at a victim.
+	if !sameOrigin(actor.Inbox, self) {
+		return nil, fmt.Errorf("actor's inbox is missing or on another server")
+	}
+	if !sameOrigin(actor.Endpoints.SharedInbox, self) {
+		actor.Endpoints.SharedInbox = ""
 	}
 
 	return &ActorInfo{

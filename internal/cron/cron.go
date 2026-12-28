@@ -18,27 +18,6 @@ func Register(app core.App, baseURL string) {
 		}
 	}
 
-	// Clean up exhausted AP delivery queue records older than 7 days
-	addJob("ap-queue-cleanup", "0 3 * * *", func() {
-		cutoff := time.Now().AddDate(0, 0, -7)
-		records, err := app.FindRecordsByFilter(
-			"ap_delivery_queue",
-			"attempts >= 5 && created < {:cutoff}",
-			"-created", 500, 0,
-			dbx.Params{"cutoff": cutoff.UTC().Format("2006-01-02 15:04:05")},
-		)
-		if err != nil {
-			app.Logger().Error("ap-queue-cleanup: query error", "error", err)
-			return
-		}
-		for _, r := range records {
-			if err := app.Delete(r); err != nil {
-				app.Logger().Error("ap-queue-cleanup: delete error", "id", r.Id, "error", err)
-			}
-		}
-		app.Logger().Info("ap-queue-cleanup: pruned exhausted records", "count", len(records))
-	})
-
 	// Post events to Fediverse followers N days before they happen (settings.ap_event_lead_days).
 	// Posting is stamped on the event, so a tick can never post one twice.
 	addJob("ap-event-schedule", "*/15 * * * *", func() {
@@ -56,6 +35,10 @@ func Register(app core.App, baseURL string) {
 			return
 		}
 		if !activitypub.Enabled(app) {
+			return
+		}
+		// with picks switched off the post would link to a not-found page
+		if settings, err := app.FindFirstRecordByFilter("settings", "id != ''"); err != nil || !settings.GetBool("weekend_picks_enabled") {
 			return
 		}
 
@@ -104,8 +87,9 @@ func Register(app core.App, baseURL string) {
 		cutoff := time.Now().AddDate(0, 0, -90)
 		records, err := app.FindRecordsByFilter(
 			"events",
-			"status = 'pending' && created < {:cutoff}",
-			"-created", 500, 0,
+			// updated, not created: an old draft may only just have been submitted
+			"status = 'pending' && updated < {:cutoff}",
+			"-updated", 500, 0,
 			dbx.Params{"cutoff": cutoff.UTC().Format("2006-01-02 15:04:05")},
 		)
 		if err != nil {

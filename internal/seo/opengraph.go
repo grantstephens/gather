@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/grantstephens/gather/internal/tz"
 
@@ -88,8 +89,12 @@ func truncateText(text string, maxLen int) string {
 		return text
 	}
 
-	// Truncate at word boundary
-	truncated := text[:maxLen]
+	// Truncate at word boundary, or at least between characters
+	cut := maxLen
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	truncated := text[:cut]
 	lastSpace := strings.LastIndex(truncated, " ")
 	if lastSpace > 0 {
 		truncated = truncated[:lastSpace]

@@ -33,8 +33,8 @@ dev-backend:
 dev-frontend:
 	@cd frontend && npm run dev
 
-# Production: build everything, setup admin, seed data, start server
-prod: build setup-admin seed serve
+# Production: build everything and start the server (no default account, no dummy data)
+prod: build serve
 
 # Build everything
 build: build-frontend build-backend
@@ -52,7 +52,7 @@ build-backend: build-frontend
 # Run the server
 serve:
 	@echo "Starting server at http://127.0.0.1:8090"
-	@echo "Admin: http://127.0.0.1:8090/_/ (admin@example.com / adminpassword123)"
+	@echo "Admin: http://127.0.0.1:8090/_/"
 	@./gather serve
 
 # Create admin user (idempotent)
@@ -147,11 +147,16 @@ docker-build:
 	@echo "Building Docker image..."
 	@docker build -t gather:latest .
 
+# Takes PB_ADMIN_PASSWORD (required), PB_ADMIN_EMAIL and TZ from the environment.
 docker-run:
 	@echo "Running Docker container..."
-	@docker run -d \
+	@PB_ADMIN_EMAIL="$${PB_ADMIN_EMAIL:-admin@example.com}" \
+		PB_ADMIN_PASSWORD="$${PB_ADMIN_PASSWORD:?set PB_ADMIN_PASSWORD}" \
+		TZ="$${TZ:-UTC}" \
+		docker run -d \
 		--name gather \
 		-p 8090:8090 \
+		-e PB_ADMIN_EMAIL -e PB_ADMIN_PASSWORD -e TZ \
 		-v gather-data:/app/pb_data \
 		gather:latest
 
@@ -188,7 +193,7 @@ help:
 	@echo "  dev            Run with hot reload (Vite + backend proxy)"
 	@echo "  dev-backend    Run backend only in dev mode (proxy to Vite)"
 	@echo "  dev-frontend   Run Vite dev server only"
-	@echo "  prod           Build, seed, and start production server"
+	@echo "  prod           Build and start production server"
 	@echo "  run            Start server (assumes already built)"
 	@echo ""
 	@echo "Building:"

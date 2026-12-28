@@ -182,10 +182,15 @@ func determineAttendanceMode(event *core.Record) string {
 
 // stripMarkdown removes markdown, HTML, and scraper boilerplate from text
 func stripMarkdown(text string) string {
-	// Remove scraper-appended boilerplate lines (Cost/Booking/Source) before any other processing
-	text = regexp.MustCompile(`(?i)\n?\s*(Cost|Booking|Source)\s*:.*`).ReplaceAllString(text, "")
+	// HTML blocks are lines of their own while the labels below are matched.
+	// The mark turns those breaks back into spaces afterwards.
+	text = regexp.MustCompile(`(?i)<br\s*/?>|</(p|div|li|ul|ol|h[1-6]|blockquote)>`).ReplaceAllString(text, "\n\u2028")
 	// Remove HTML tags
 	text = regexp.MustCompile(`<[^>]+>`).ReplaceAllString(text, " ")
+	// Remove scraper-appended boilerplate lines (Cost/Booking/Source). Only a
+	// line starting with the label: "open source: ..." mid-sentence is content.
+	text = regexp.MustCompile(`(?im)^[ \t*_\x{2028}]*(Cost|Booking|Source)[ \t*_]*:.*`).ReplaceAllString(text, "")
+	text = strings.ReplaceAll(text, "\n\u2028", " ")
 	// Remove markdown links [text](url)
 	text = regexp.MustCompile(`\[([^\]]+)\]\([^\)]+\)`).ReplaceAllString(text, "$1")
 	// Remove bare URLs
@@ -200,7 +205,7 @@ func stripMarkdown(text string) string {
 	text = regexp.MustCompile(`(?m)^\d+\.\s+`).ReplaceAllString(text, "")
 	// Collapse multiple spaces/newlines
 	text = regexp.MustCompile(`[ \t]+`).ReplaceAllString(text, " ")
-	text = regexp.MustCompile(`\n\n+`).ReplaceAllString(text, "\n")
+	text = regexp.MustCompile(` ?\n\s*`).ReplaceAllString(text, "\n")
 	// Trim whitespace
 	return strings.TrimSpace(text)
 }
@@ -226,7 +231,7 @@ type AggregateOffer struct {
 }
 
 var (
-	poundAmount = regexp.MustCompile(`£\s?(\d+(?:\.\d{1,2})?)`)
+	poundAmount = regexp.MustCompile(`£\s?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)`)
 	freeWord    = regexp.MustCompile(`(?i)\bfree\b`)
 )
 
@@ -236,6 +241,7 @@ func buildOffers(cost, sourceURL, eventURL string) any {
 	var amounts []float64
 	seen := map[string]bool{}
 	add := func(s string) {
+		s = strings.ReplaceAll(s, ",", "")
 		f, err := strconv.ParseFloat(s, 64)
 		if err != nil || seen[s] {
 			return

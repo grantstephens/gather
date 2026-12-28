@@ -88,7 +88,8 @@ func TestTickDoesNothingOffSchedule(t *testing.T) {
 		nowAdd  time.Duration
 		baseURL string
 	}{
-		{name: "one minute late", nowAdd: time.Minute},
+		{name: "one minute early", nowAdd: -time.Minute},
+		{name: "past the catch-up window", nowAdd: catchUp + time.Minute},
 		{name: "wrong weekday", nowAdd: 24 * time.Hour},
 		{name: "toggle off", mutate: func(f *tickFixture) { setNewsletterSettings(t, f.app, false, nil) }},
 		{name: "smtp off", mutate: func(f *tickFixture) { setMail(f.app, false, "news@gather.test") }},

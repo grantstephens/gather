@@ -118,6 +118,12 @@ func buildSitemapXML(baseURL string, entries []SitemapEntry) string {
 func BuildRobotsTxt(baseURL string) string {
 	return fmt.Sprintf(`User-agent: *
 Allow: /
+Allow: /api/files/
+Allow: /api/search
+Allow: /api/events/expanded
+Allow: /api/places/nearby
+Allow: /feed.rss
+Allow: /feed.ics
 Disallow: /api/
 Disallow: /_/
 Disallow: /search

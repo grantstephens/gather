@@ -2,8 +2,10 @@ package images_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"image"
 	"image/jpeg"
+	"image/png"
 	"testing"
 
 	"golang.org/x/image/webp"
@@ -38,5 +40,40 @@ func TestConvertToWebPAppliesEXIFOrientation(t *testing.T) {
 	}
 	if name != "photo.webp" || cfg.Width != 20 || cfg.Height != 40 {
 		t.Errorf("got %s %dx%d, want photo.webp 20x40", name, cfg.Width, cfg.Height)
+	}
+}
+
+func TestConvertToWebPScalesDownSidesWebPCannotHold(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 17000, 10))); err != nil {
+		t.Fatal(err)
+	}
+	out, name, err := images.ConvertToWebP(&buf, "wide.png", 85, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "wide.webp" || cfg.Width != 16383 {
+		t.Errorf("got %s %dx%d, want wide.webp 16383 wide", name, cfg.Width, cfg.Height)
+	}
+}
+
+func TestStripWebPMetadata(t *testing.T) {
+	riff := func(chunks string) []byte {
+		return append(binary.LittleEndian.AppendUint32([]byte("RIFF"), uint32(4+len(chunks))), "WEBP"+chunks...)
+	}
+	// flags: ICC, alpha, EXIF and XMP
+	const header, pixels = "VP8X\x0a\x00\x00\x00", "VP8 \x02\x00\x00\x00ab"
+	const rest = "\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+	in := riff(header + "\x3c" + rest + "EXIF\x03\x00\x00\x00gps\x00" + pixels + "XMP \x02\x00\x00\x00xm")
+	want := riff(header + "\x30" + rest + pixels)
+	if got := images.StripWebPMetadata(in); !bytes.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	if got := images.StripWebPMetadata(want); !bytes.Equal(got, want) {
+		t.Errorf("a clean file changed: %q", got)
 	}
 }

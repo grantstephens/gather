@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'preact/hooks'
-import { pb, Place } from '../lib/pocketbase'
+import { pb, Place, saveErrorMessage } from '../lib/pocketbase'
 import './PlaceSearch.css'
 
 interface NominatimResult {
@@ -51,6 +51,7 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
   const [manualAddress, setManualAddress] = useState('')
   const [manualLat, setManualLat] = useState('')
   const [manualLon, setManualLon] = useState('')
+  const [error, setError] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -113,6 +114,7 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
   const selectResult = async (result: NominatimResult) => {
     setShowResults(false)
     setLoading(true)
+    setError(null)
 
     try {
       const parsed = parseNominatimResult(result)
@@ -141,16 +143,17 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
       }
     } catch (err) {
       console.error('Failed to create/find place:', err)
+      setError(saveErrorMessage(err, 'Failed to add place'))
     } finally {
       setLoading(false)
     }
   }
 
-  const handleManualSubmit = async (e: Event) => {
-    e.preventDefault()
-    if (!manualName || !manualLat || !manualLon) return
+  const handleManualSubmit = async () => {
+    if (loading || !manualName || !manualLat || !manualLon) return
 
     setLoading(true)
+    setError(null)
     try {
       const newPlace = await pb.collection('places').create<Place>({
         name: manualName,
@@ -167,6 +170,7 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
       setManualLon('')
     } catch (err) {
       console.error('Failed to create place:', err)
+      setError(saveErrorMessage(err, 'Failed to add place'))
     } finally {
       setLoading(false)
     }
@@ -192,7 +196,16 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
   if (showManual) {
     return (
       <div class="place-search">
-        <form class="manual-place-form" onSubmit={handleManualSubmit}>
+        {/* Not a <form>: this sits inside the event form, which a nested submit would send. */}
+        <div
+          class="manual-place-form"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && e.target instanceof HTMLInputElement) {
+              e.preventDefault()
+              handleManualSubmit()
+            }
+          }}
+        >
           <h4>Add Place Manually</h4>
           <div class="form-group">
             <label>Name *</label>
@@ -200,7 +213,6 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
               type="text"
               value={manualName}
               onInput={(e) => setManualName((e.target as HTMLInputElement).value)}
-              required
             />
           </div>
           <div class="form-group">
@@ -219,7 +231,6 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
                 step="any"
                 value={manualLat}
                 onInput={(e) => setManualLat((e.target as HTMLInputElement).value)}
-                required
               />
             </div>
             <div class="form-group">
@@ -229,7 +240,6 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
                 step="any"
                 value={manualLon}
                 onInput={(e) => setManualLon((e.target as HTMLInputElement).value)}
-                required
               />
             </div>
           </div>
@@ -237,11 +247,12 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
             <button type="button" class="btn btn-secondary" onClick={() => setShowManual(false)}>
               Cancel
             </button>
-            <button type="submit" class="btn btn-primary" disabled={loading}>
+            <button type="button" class="btn btn-primary" onClick={handleManualSubmit} disabled={loading || !manualName || !manualLat || !manualLon}>
               {loading ? 'Saving...' : 'Add Place'}
             </button>
           </div>
-        </form>
+          {error && <div class="submit-error" role="alert">{error}</div>}
+        </div>
       </div>
     )
   }
@@ -267,8 +278,10 @@ export function PlaceSearch({ value, onChange, onRawSelect }: Props) {
             value={query}
             onInput={handleInput}
             onFocus={() => setShowResults(true)}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault() }}
           />
           {loading && <div class="place-loading">Searching...</div>}
+          {error && <div class="submit-error" role="alert">{error}</div>}
           {showResults && results.length > 0 && (
             <ul class="place-results">
               {results.map((result) => (

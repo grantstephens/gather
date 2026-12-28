@@ -57,6 +57,8 @@ export function SettingsForm() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
+  // Saving the defaults then would add a second settings record
+  const [loadFailed, setLoadFailed] = useState(false)
   const newsletter = useNewsletterAdmin()
 
   useEffect(() => {
@@ -91,7 +93,8 @@ export function SettingsForm() {
           // No settings record exists, use defaults (already set)
           setSettings(null)
         } else {
-          setError('Failed to load settings')
+          setError('Failed to load settings. Reload the page to try again.')
+          setLoadFailed(true)
         }
       } finally {
         setLoading(false)
@@ -508,7 +511,7 @@ export function SettingsForm() {
               style="font-family: monospace"
               placeholder={'<script defer src="https://..." data-website-id="..."></script>'}
             />
-            <small class="field-hint">HTML injected into &lt;head&gt; on every page — use for analytics, tracking pixels, etc.</small>
+            <small class="field-hint">HTML added to &lt;head&gt; on every page, for example an analytics script loaded with src. The site's security policy blocks inline scripts and tracking pixels.</small>
           </div>
 
           <div class="form-group">
@@ -535,7 +538,7 @@ export function SettingsForm() {
           >
             Cancel
           </button>
-          <button type="submit" disabled={saving} class="btn btn-primary">
+          <button type="submit" disabled={saving || loadFailed} class="btn btn-primary">
             {saving ? 'Saving...' : 'Save Settings'}
           </button>
         </div>

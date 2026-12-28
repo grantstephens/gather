@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { route } from 'preact-router'
-import { pb, Event, Place, Tag, canModerate, eventPath, isAdmin, listAllUpcoming } from '../lib/pocketbase'
+import { pb, Event, Place, Tag, canModerate, eventPath, isAdmin, listAllUpcoming, saveErrorMessage } from '../lib/pocketbase'
 import { earliestDate, pickerEvents } from '../lib/picks'
+import { inSiteZone } from '../lib/siteTime'
 import { usePageTitle } from '../lib/title'
 import { tagStyle } from '../lib/color'
 import type { PageRecord, PicksRecord } from '../lib/pocketbase'
@@ -27,7 +28,7 @@ interface ServiceAccount {
   created: string
 }
 
-const RESERVED_SLUGS = ['submit', 'login', 'admin', 'event', 'tag', 'place', 'edit', 'picks']
+const RESERVED_SLUGS = ['submit', 'submitted', 'login', 'admin', 'event', 'tag', 'place', 'edit', 'picks', 'search', 'newsletter']
 
 function slugify(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -150,15 +151,18 @@ export function Admin(_props: Props) {
   useEffect(() => {
     if (!canModerate()) return
     pb.collection('events').subscribe('*', () => {
+      // requestKey null: the two share a path, and the SDK would abort the first
       pb.collection('events').getFullList<Event>({
         filter: "status = 'pending'",
         sort: '-created',
         expand: 'place,tags',
+        requestKey: null,
       }).then(setPendingEvents).catch(console.error)
       pb.collection('events').getList<Event>(eventsPage, 25, {
         filter: "status != 'pending'",
         sort: '-start_datetime',
         expand: 'place,tags',
+        requestKey: null,
       }).then(result => {
         setAllEvents(result.items)
         setEventsTotalPages(result.totalPages)
@@ -170,8 +174,11 @@ export function Admin(_props: Props) {
   }, [eventsPage])
 
   // Reload events when page changes
+  const hasPaged = useRef(false)
   useEffect(() => {
-    if (!canModerate() || eventsPage === 1) return // page 1 is loaded in the initial load effect
+    // the initial load effect fetches page 1
+    if (!canModerate() || (eventsPage === 1 && !hasPaged.current)) return
+    hasPaged.current = true
     setEventsLoading(true)
     pb.collection('events').getList<Event>(eventsPage, 25, {
       filter: "status != 'pending'",
@@ -340,7 +347,7 @@ export function Admin(_props: Props) {
   }
 
   const handleApproveEvent = async (eventId: string) => {
-    const event = allEvents.find(e => e.id === eventId)
+    const event = pendingEvents.find(e => e.id === eventId)
     if (!event) return
 
     // Check dependencies first
@@ -352,9 +359,8 @@ export function Admin(_props: Props) {
 
     try {
       await pb.collection('events').update(eventId, { status: 'published' })
-      const approved = pendingEvents.find(e => e.id === eventId)
       setPendingEvents(prev => prev.filter(e => e.id !== eventId))
-      if (approved) setAllEvents(prev => [{ ...approved, status: 'published' }, ...prev])
+      setAllEvents(prev => [{ ...event, status: 'published' }, ...prev])
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to approve event'
       alert(message)
@@ -362,10 +368,21 @@ export function Admin(_props: Props) {
   }
 
   const handleRejectEvent = async (eventId: string) => {
-    if (!confirm('Are you sure you want to delete this event?')) return
+    // A pending event is cancelled rather than deleted, so the submitter is told.
+    const pending = pendingEvents.find(e => e.id === eventId)
+    if (!confirm(pending ? 'Reject this event? The submitter will be told.' : 'Are you sure you want to delete this event?')) return
+    if (pending) {
+      try {
+        await pb.collection('events').update(eventId, { status: 'cancelled' })
+        setPendingEvents(prev => prev.filter(e => e.id !== eventId))
+        setAllEvents(prev => [{ ...pending, status: 'cancelled' }, ...prev])
+      } catch (err) {
+        alert(saveErrorMessage(err, 'Failed to reject event'))
+      }
+      return
+    }
     try {
       await pb.collection('events').delete(eventId)
-      setPendingEvents(prev => prev.filter(e => e.id !== eventId))
       setAllEvents(prev => prev.filter(e => e.id !== eventId))
     } catch (err) {
       alert('Failed to delete event')
@@ -412,8 +429,10 @@ export function Admin(_props: Props) {
 
   const handleReplacePlaceWithOSM = async (data: NominatimPlaceData, placeId: string) => {
     try {
-      await pb.collection('places').update(placeId, data)
-      setAllPlaces(prev => prev.map(p => p.id === placeId ? { ...p, ...data } as Place : p))
+      // an absent key would keep the old place's city
+      const update = { ...data, city: data.city ?? '', country_code: data.country_code ?? '' }
+      await pb.collection('places').update(placeId, update)
+      setAllPlaces(prev => prev.map(p => p.id === placeId ? { ...p, ...update } as Place : p))
       setEditingPlaceId(null)
     } catch {
       alert('Failed to update place')
@@ -649,12 +668,14 @@ export function Admin(_props: Props) {
         >
           Tags {pendingTagsCount > 0 && `(${pendingTagsCount})`}
         </button>
-        <button
-          class={`tab ${activeTab === 'settings' ? 'active' : ''}`}
-          onClick={() => setActiveTab('settings')}
-        >
-          Settings
-        </button>
+        {isAdmin() && (
+          <button
+            class={`tab ${activeTab === 'settings' ? 'active' : ''}`}
+            onClick={() => setActiveTab('settings')}
+          >
+            Settings
+          </button>
+        )}
         {isAdmin() && (
           <button
             class={`tab ${activeTab === 'pages' ? 'active' : ''}`}
@@ -711,7 +732,7 @@ export function Admin(_props: Props) {
                     Edit
                   </a>
                   <button class="btn btn-danger" onClick={() => handleRejectEvent(event.id)}>
-                    Delete
+                    Reject
                   </button>
                 </div>
               </div>
@@ -879,7 +900,7 @@ export function Admin(_props: Props) {
         </div>
       )}
 
-      {activeTab === 'settings' && <SettingsForm />}
+      {activeTab === 'settings' && isAdmin() && <SettingsForm />}
 
       {activeTab === 'picks' && (
         <div class="pages-admin">
@@ -977,7 +998,7 @@ export function Admin(_props: Props) {
                       />
                       <span>{event.title}</span>
                       <span style={{ color: 'var(--color-text-muted)', fontSize: 'var(--text-sm)' }}>
-                        {new Date(event.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                        {inSiteZone(event.start).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
                       </span>
                     </label>
                   ))}

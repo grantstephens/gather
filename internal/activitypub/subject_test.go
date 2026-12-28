@@ -164,9 +164,7 @@ func TestSubjectInbox_FollowIsStoredAgainstTheSubjectAndAcceptedByIt(t *testing.
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 	id := slugPlace(t, app, "Theatre", "Pitlochry", "pft", "approved")
-	inboxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) }))
-	defer inboxSrv.Close()
-	actorSrv := mockActorServer(t, inboxSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	if err := subjectFollow(t, app, "place", id, actorSrv.URL); err != nil {
@@ -175,7 +173,7 @@ func TestSubjectInbox_FollowIsStoredAgainstTheSubjectAndAcceptedByIt(t *testing.
 	background.Wait(app)
 
 	f, err := app.FindFirstRecordByFilter("ap_subject_followers", "subject = {:s}", map[string]any{"s": "place:" + id})
-	if err != nil || f.GetString("actor_url") != actorSrv.URL || f.GetString("inbox_url") != inboxSrv.URL {
+	if err != nil || f.GetString("actor_url") != actorSrv.URL || f.GetString("inbox_url") != actorSrv.URL+"/inbox" {
 		t.Fatalf("follower = %v / %v", f, err)
 	}
 	if n, _ := app.CountRecords("ap_followers"); n != 0 {
@@ -193,9 +191,7 @@ func TestSubjectInbox_DuplicateFollowKeepsOneRow(t *testing.T) {
 	defer app.Cleanup()
 	createSettingsWithKeys(t, app)
 	id := slugPlace(t, app, "Theatre", "Pitlochry", "pft", "approved")
-	inboxSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) }))
-	defer inboxSrv.Close()
-	actorSrv := mockActorServer(t, inboxSrv.URL)
+	actorSrv := mockActorServer(t)
 	defer actorSrv.Close()
 
 	for i := 0; i < 3; i++ {
@@ -240,7 +236,7 @@ func TestSubjectInbox_UndoOnlyRemovesThatSubjectsFollow(t *testing.T) {
 		}
 	}
 
-	body := `{"type":"Undo","actor":"https://remote.example/a","object":{"type":"Follow","actor":"https://remote.example/a"}}`
+	body := `{"type":"Undo","actor":"https://remote.example/a","object":{"type":"Follow","actor":"https://remote.example/a","object":"` + subjectActorID(testBase, "place", a) + `"}}`
 	if err := HandleSubjectInbox(app, testBase, "place", a, relayInboxRequest(body)); err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +285,6 @@ func TestProcessDeliveryQueue_SignsWithTheSendingSubjectsKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	time.Sleep(1100 * time.Millisecond) // the queue compares next_retry at second resolution
 	ProcessDeliveryQueue(app)
 
 	if got == nil {
