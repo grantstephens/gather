@@ -71,6 +71,25 @@ func expandRelations(app core.App, records []*core.Record) {
 	}
 }
 
+// maxTagFilters bounds the query built from a public request.
+const maxTagFilters = 20
+
+// ClampRange keeps a requested listing range within a year before and two years
+// after now: every series is expanded from its first date up to the range.
+func ClampRange(now, start, end time.Time) (time.Time, time.Time) {
+	earliest, latest := now.AddDate(-1, 0, 0), now.AddDate(2, 0, 0)
+	clamp := func(t time.Time) time.Time {
+		if t.Before(earliest) {
+			return earliest
+		}
+		if t.After(latest) {
+			return latest
+		}
+		return t
+	}
+	return clamp(start), clamp(end)
+}
+
 // ListExpandedEvents fetches published events in a date range, expanding recurring events.
 func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town string, tagIDs []string, page, pageSize int) ([]ExpandedEvent, int, error) {
 	var extraFilters []string
@@ -79,10 +98,15 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 		extraFilters = append(extraFilters, "place.city = {:town}")
 		params["town"] = town
 	}
-	for i, tagID := range tagIDs {
+	// An event with any of the selected tags matches.
+	var tagFilters []string
+	for i, tagID := range tagIDs[:min(len(tagIDs), maxTagFilters)] {
 		key := fmt.Sprintf("tag%d", i)
-		extraFilters = append(extraFilters, "tags.id ?= {:"+key+"}")
+		tagFilters = append(tagFilters, "tags.id ?= {:"+key+"}")
 		params[key] = tagID
+	}
+	if len(tagFilters) > 0 {
+		extraFilters = append(extraFilters, "("+strings.Join(tagFilters, " || ")+")")
 	}
 	extraFilter := strings.Join(extraFilters, " && ")
 
@@ -98,7 +122,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 
 	regularEvents, err := app.FindRecordsByFilter("events", strings.Join(filters, " && "), "start_datetime", 0, 0, params)
 	if err != nil {
-		regularEvents = []*core.Record{}
+		return nil, 0, err
 	}
 
 	recurFilters := []string{
@@ -112,7 +136,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 
 	recurringEvents, err := app.FindRecordsByFilter("events", strings.Join(recurFilters, " && "), "start_datetime", 0, 0, params)
 	if err != nil {
-		recurringEvents = []*core.Record{}
+		return nil, 0, err
 	}
 
 	// Order and paginate bare occurrences first: building an ExpandedEvent
@@ -157,7 +181,7 @@ func ListExpandedEvents(app core.App, rangeStart, rangeEnd time.Time, town strin
 	slices.SortStableFunc(entries, func(a, b entry) int { return a.start.Compare(b.start) })
 
 	total := len(entries)
-	offset := min((page-1)*pageSize, total)
+	offset := min(min(page-1, total)*pageSize, total) // a huge page must not overflow
 	entries = entries[offset:min(offset+pageSize, total)]
 
 	records := make([]*core.Record, len(entries))

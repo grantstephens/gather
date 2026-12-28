@@ -3,12 +3,16 @@ import type { WeekStart } from './week'
 
 export const pb = new PocketBase('/')
 
-// PocketBase's own message is only "Failed to create record."; the reason an
-// image was refused is on its field.
+// PocketBase's own message is only "Failed to create record."; the reason a
+// value was refused is on its field.
 export function saveErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof ClientResponseError) {
-    const reason: unknown = err.response.data?.image?.message
-    if (typeof reason === 'string') return reason
+    const fields = (err.response.data ?? {}) as Record<string, { message?: unknown } | undefined>
+    const [name, field] = Object.entries(fields)[0] ?? []
+    if (typeof field?.message === 'string') {
+      // the image messages are whole sentences; others need their field named
+      return name === 'image' ? field.message : `${name}: ${field.message}`
+    }
   }
   return err instanceof Error ? err.message : fallback
 }
@@ -60,7 +64,8 @@ export async function findOccurrence(eventId: string, date?: string): Promise<Ev
       // cancelled or not a date of this series
     }
   }
-  const next = await pb.send<{ items: Event[] }>('/api/events/upcoming', { query: { event: eventId } })
+  // no requestKey: several series are looked up at once (picks)
+  const next = await pb.send<{ items: Event[] }>('/api/events/upcoming', { query: { event: eventId }, requestKey: null })
   return next.items[0]
 }
 
@@ -140,6 +145,8 @@ export interface Settings extends BaseModel {
   newsletter_send_time: string
   newsletter_footer: string
   weekend_picks_enabled: boolean
+  /** The zone events happen in; added by the server, not stored */
+  time_zone?: string
 }
 
 export interface PageRecord extends BaseModel {
@@ -173,8 +180,9 @@ export function getImageUrl(record: Event, thumb?: string): string | undefined {
 }
 
 // Auth helpers
+// An expired login is no login: its requests are answered as a guest's.
 export function getCurrentUser(): User | null {
-  return pb.authStore.model as User | null
+  return pb.authStore.isValid ? (pb.authStore.model as User | null) : null
 }
 
 export function isAdmin(): boolean {
@@ -189,55 +197,6 @@ export function isEditor(): boolean {
 
 export function canModerate(): boolean {
   return isEditor()
-}
-
-export function recurrenceLabel(rule: string): string {
-  const parts: Record<string, string> = {}
-  rule.split(';').forEach(p => {
-    const [k, v] = p.split('=')
-    if (k && v) parts[k.toUpperCase()] = v.toUpperCase()
-  })
-
-  const dayNames: Record<string, string> = {
-    MO: 'Monday', TU: 'Tuesday', WE: 'Wednesday', TH: 'Thursday',
-    FR: 'Friday', SA: 'Saturday', SU: 'Sunday',
-  }
-  const ordinals: Record<string, string> = {
-    '1': '1st', '2': '2nd', '3': '3rd', '4': '4th', '5': '5th', '-1': 'last',
-  }
-
-  switch (parts.FREQ) {
-    case 'DAILY': return 'Repeats daily'
-    case 'WEEKLY':
-      return parts.INTERVAL === '2' ? 'Repeats fortnightly' : 'Repeats weekly'
-    case 'MONTHLY':
-      if (parts.BYDAY && parts.BYSETPOS) {
-        return `Repeats monthly on the ${ordinals[parts.BYSETPOS] || parts.BYSETPOS + 'th'} ${dayNames[parts.BYDAY] || parts.BYDAY}`
-      }
-      return 'Repeats monthly'
-    case 'YEARLY': return 'Repeats yearly'
-    default: return 'Repeats'
-  }
-}
-
-export function buildRecurrenceRule(opts: {
-  freq: string
-  interval?: number
-  byDay?: string
-  bySetPos?: number
-  until?: string
-  count?: number
-}): string {
-  const parts = [`FREQ=${opts.freq.toUpperCase()}`]
-  if (opts.interval && opts.interval > 1) parts.push(`INTERVAL=${opts.interval}`)
-  if (opts.byDay) parts.push(`BYDAY=${opts.byDay.toUpperCase()}`)
-  if (opts.bySetPos) parts.push(`BYSETPOS=${opts.bySetPos}`)
-  if (opts.until) {
-    const d = new Date(opts.until)
-    parts.push(`UNTIL=${d.toISOString().replace(/[-:]/g, '').split('.')[0]}Z`)
-  }
-  if (opts.count && opts.count > 0) parts.push(`COUNT=${opts.count}`)
-  return parts.join(';')
 }
 
 export function parseVirtualId(id: string): { baseId: string; date: string } | null {

@@ -18,11 +18,11 @@ services:
     environment:
       # PocketBase admin credentials (change these!)
       - PB_ADMIN_EMAIL=${PB_ADMIN_EMAIL:-admin@example.com}
-      # IMPORTANT: Change this before exposing to the internet!
-      - PB_ADMIN_PASSWORD=${PB_ADMIN_PASSWORD:-changeme}
+      # Required, and reapplied on every restart: change it here, not in the dashboard.
+      - PB_ADMIN_PASSWORD=${PB_ADMIN_PASSWORD:?set PB_ADMIN_PASSWORD in .env}
       # Base URL for ActivityPub federation
       - BASE_URL=${BASE_URL:-http://localhost:8090}
-      # Optional: encryption key for sensitive data
+      # Optional: encrypts the stored settings; exactly 32 characters (openssl rand -hex 16)
       - PB_ENCRYPTION_KEY=${PB_ENCRYPTION_KEY:-}
       # The zone your events happen in (e.g. Europe/London, America/New_York). Sets the
       # local dates recurring events repeat on, iCal feeds, Fediverse/newsletter schedules

@@ -9,31 +9,17 @@ import './Search.css'
 
 interface Props {
   path?: string
+  /** ?q=, passed by the router, which reuses the page for the next search */
+  q?: string
 }
 
-export function Search(_props: Props) {
-  const [query, setQuery] = useState('')
+export function Search({ q: query = '' }: Props) {
   const [events, setEvents] = useState<Event[]>([])
   const [places, setPlaces] = useState<Place[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [loading, setLoading] = useState(false)
   const [searched, setSearched] = useState(false)
   usePageTitle(query.trim() ? `Search results for "${query.trim()}"` : 'Search')
-
-  // Read query from URL
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const q = params.get('q') || ''
-    setQuery(q)
-  }, [])
-
-  // Persist query to URL
-  useEffect(() => {
-    const url = query.trim()
-      ? `/search?q=${encodeURIComponent(query.trim())}`
-      : '/search'
-    history.replaceState(null, '', url)
-  }, [query])
 
   // Search when query changes
   useEffect(() => {
@@ -48,7 +34,8 @@ export function Search(_props: Props) {
     setLoading(true)
     setSearched(true)
 
-    fetch(`/api/search?q=${encodeURIComponent(query.trim())}&limit=20`)
+    const controller = new AbortController()
+    fetch(`/api/search?q=${encodeURIComponent(query.trim())}&limit=20`, { signal: controller.signal })
       .then(r => r.json())
       .then((data: { events: Event[]; places: Place[]; tags: Tag[] }) => {
         setEvents(data.events)
@@ -56,11 +43,13 @@ export function Search(_props: Props) {
         setTags(data.tags)
       })
       .catch(() => {
+        if (controller.signal.aborted) return
         setEvents([])
         setPlaces([])
         setTags([])
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
   }, [query])
 
   const totalResults = events.length + places.length + tags.length
@@ -104,7 +93,7 @@ export function Search(_props: Props) {
           <h2 class="search-section-title">Tags ({tags.length})</h2>
           <div class="search-tags">
             {tags.map(tag => (
-              <a key={tag.id} href={`/tag/${tag.name}`} class="tag" style={tagStyle(tag.color)} data-umami-event="search-tag-click" data-umami-event-tag={tag.name}>
+              <a key={tag.id} href={`/tag/${encodeURIComponent(tag.name)}`} class="tag" style={tagStyle(tag.color)} data-umami-event="search-tag-click" data-umami-event-tag={tag.name}>
                 {tag.name}
               </a>
             ))}

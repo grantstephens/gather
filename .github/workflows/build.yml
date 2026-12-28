@@ -1,6 +1,8 @@
 name: Build
 
 on:
+  # docker-publish.yml runs this before publishing
+  workflow_call:
   pull_request:
   push:
     branches:
@@ -47,6 +49,10 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+        working-directory: frontend
+
+      - name: Run frontend tests
+        run: npm test
         working-directory: frontend
 
       - name: Build backend

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { pb, listUpcoming, Event, Place as PlaceType } from '../lib/pocketbase'
 import { usePageTitle } from '../lib/title'
 import { EventTimeline } from '../components/EventTimeline'
@@ -21,26 +21,34 @@ export function Place({ id: ref }: Props) {
   const [loadingMore, setLoadingMore] = useState(false)
   const [total, setTotal] = useState(0)
   usePageTitle(place ? place.name : '')
+  // Bumped when the route changes, so late replies for the last one are dropped.
+  const generation = useRef(0)
 
   useEffect(() => {
     if (!ref) return
+    const current = ++generation.current
+    setPlace(null)
+    setError(null)
+    setLoading(true)
+    setLoadingMore(false)
 
     async function load() {
       try {
         const placeRecord = await pb.collection('places').getFirstListItem<PlaceType>(
           pb.filter('slug = {:ref} || id = {:ref}', { ref }),
         )
-        setPlace(placeRecord)
-
+        if (current !== generation.current) return
         const upcoming = await listUpcoming({ place: placeRecord.id, page: 1 })
+        if (current !== generation.current) return
+        setPlace(placeRecord)
         setEvents(upcoming.items)
         setTotal(upcoming.totalItems)
         setPage(1)
         setHasMore(upcoming.items.length < upcoming.totalItems)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Place not found')
+        if (current === generation.current) setError(err instanceof Error ? err.message : 'Place not found')
       } finally {
-        setLoading(false)
+        if (current === generation.current) setLoading(false)
       }
     }
 
@@ -51,7 +59,9 @@ export function Place({ id: ref }: Props) {
     if (!place) return
     setLoadingMore(true)
     const nextPage = page + 1
+    const current = generation.current
     const more = await listUpcoming({ place: place.id, page: nextPage })
+    if (current !== generation.current) return
     setEvents(prev => [...prev, ...more.items])
     setPage(nextPage)
     setHasMore(nextPage * more.perPage < more.totalItems)

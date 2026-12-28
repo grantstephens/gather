@@ -22,6 +22,18 @@ func DecodeRecordText(rec *core.Record) bool {
 	return changed
 }
 
+// tagNameTaken reports whether another tag already has this tag's name. Tag
+// names are unique, so decoding "Arts &amp; Crafts" beside "Arts & Crafts" would
+// fail the save, and with it the server's start.
+func tagNameTaken(app core.App, rec *core.Record) bool {
+	if rec.Collection().Name != "tags" {
+		return false
+	}
+	_, err := app.FindFirstRecordByFilter("tags", "name = {:n} && id != {:id}",
+		map[string]any{"n": rec.GetString("name"), "id": rec.Id})
+	return err == nil
+}
+
 // DecodeAllExisting rewrites every stored event, place and tag whose text still
 // contains entities. Idempotent. Slugs are deliberately left alone so
 // bookmarked URLs keep working.
@@ -33,14 +45,14 @@ func DecodeAllExisting(app core.App) error {
 				return err
 			}
 			for _, rec := range recs {
-				if DecodeRecordText(rec) {
+				if DecodeRecordText(rec) && !tagNameTaken(app, rec) {
 					if err := app.SaveNoValidate(rec); err != nil {
 						return err
 					}
 				}
 			}
 			if len(recs) < 200 {
-				return nil
+				break
 			}
 		}
 	}

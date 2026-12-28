@@ -54,7 +54,7 @@ services:
       - gather_data:/app/pb_data
     environment:
       - PB_ADMIN_EMAIL=admin@example.com
-      - PB_ADMIN_PASSWORD=changeme
+      - PB_ADMIN_PASSWORD=a-long-random-password
       - BASE_URL=https://your-domain.com
       - TZ=UTC
 
@@ -76,7 +76,7 @@ docker run -d \
   -p 8090:8090 \
   -v gather-data:/app/pb_data \
   -e PB_ADMIN_EMAIL=admin@example.com \
-  -e PB_ADMIN_PASSWORD=changeme \
+  -e PB_ADMIN_PASSWORD=a-long-random-password \
   -e BASE_URL=https://your-domain.com \
   -e TZ=UTC \
   ghcr.io/grantstephens/gather:latest
@@ -123,9 +123,9 @@ Once you have a frontend admin account:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PB_ADMIN_EMAIL` | `admin@example.com` | PocketBase superuser email |
-| `PB_ADMIN_PASSWORD` | `changeme` | PocketBase superuser password — change this! |
+| `PB_ADMIN_PASSWORD` | none (required) | PocketBase superuser password, reapplied on every restart |
 | `BASE_URL` | `http://localhost:8090` | Public URL (used for ActivityPub, feeds, emails) |
-| `PB_ENCRYPTION_KEY` | _(empty)_ | Encryption key for sensitive data (`openssl rand -hex 32`) |
+| `PB_ENCRYPTION_KEY` | _(empty)_ | Encrypts the stored PocketBase settings, such as the SMTP password. 32 characters (`openssl rand -hex 16`; 16 and 24 also work); any other length is ignored with a warning. Keep it: without it an encrypted site won't start |
 | `TZ` | none (compose: `UTC`) | **Required**: the server won't start without it. IANA name of the zone your events happen in (e.g. `Europe/London`, or `UTC`). Recurring events repeat on local dates in this zone ("2nd Tuesday", weekly at 19:00 across DST changes), and iCal feeds write them in it. Also sets the offset in JSON-LD dates, the 09:00 Fediverse posting time, the newsletter schedule and the times sent to Mobilizon (which falls back to `Europe/London` when unset). Set it before adding recurring events: changing it later can move them to a different day and bring back cancelled occurrences. |
 
 ### Reverse Proxy
@@ -148,8 +148,8 @@ PocketBase has built-in automated backups enabled by default. All data also live
 
 Your instance automatically provides:
 
-- **RSS** at `/feed.rss` (all events), `/feed/tag/{tagname}` (by tag)
-- **iCal** at `/feed.ics` (all events), `/ics/tag/{tagname}` (by tag), `/ics/event/{id}` (single event)
+- **RSS** at `/feed.rss` (all events), `/feed/tag/{tagname}` (by tag), at most 50 items: current and upcoming events first, then recent past ones
+- **iCal** at `/feed.ics` (all events), `/ics/tag/{tagname}` (by tag), `/ics/event/{id}` (single event); a feed holds at most 1000 events, chosen the same way
 - **ActivityPub** actor at `/ap/actor`, plus a relay and per-venue / per-town actors (see below)
 
 ### Fediverse and Mobilizon
@@ -194,7 +194,7 @@ Things worth knowing:
 - Tracking: links carry `utm_*` parameters, and a tiny image reports opens to Umami as a `newsletter-open` event (a rough indicator only: Apple Mail and Gmail pre-load images).
 - Publish a page with the slug `privacy` (**Admin > Pages**) and the signup box and emails link to it automatically. Start from [`docs/privacy-policy-template.md`](docs/privacy-policy-template.md). The **Email footer** setting is where a contact or postal address goes if your region expects one.
 - For providers to honour one-click unsubscribe, your sending domain's DKIM signature should cover the `List-Unsubscribe` and `List-Unsubscribe-Post` headers.
-- **Send test to me** (admin settings) emails the latest picks post to your own address.
+- **Send test to me** (admin settings) emails your own address the picks post the next send would use, or failing that the nearest upcoming one (or the latest).
 
 ### Custom Pages
 

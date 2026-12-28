@@ -97,7 +97,7 @@ func TestQueueSubjectEvent_PlaceFollowerGetsTheInstanceCreatingAPlaceOwnedCopy(t
 	addSubjectFollower(t, app, "place:"+pid, "https://a.example/u", "https://a.example/u/inbox", "https://a.example/inbox")
 	ev := eventAt(t, app, pid)
 
-	if err := QueueSubjectEvent(app, testBase, ev, "Create"); err != nil {
+	if err := QueueSubjectEvent(app, testBase, ev, nil, "Create"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -121,7 +121,7 @@ func TestQueueSubjectEvent_TownFollowerGetsATownOwnedCopy(t *testing.T) {
 	addSubjectFollower(t, app, "town:pitlochry", "https://a.example/u", "https://a.example/u/inbox", "")
 	ev := eventAt(t, app, pid)
 
-	if err := QueueSubjectEvent(app, testBase, ev, "Create"); err != nil {
+	if err := QueueSubjectEvent(app, testBase, ev, nil, "Create"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -145,7 +145,7 @@ func TestQueueSubjectEvent_FollowingPlaceAndTownDeliversOnce(t *testing.T) {
 	addSubjectFollower(t, app, "town:pitlochry", "https://a.example/u", "https://a.example/u/inbox", "")
 	ev := eventAt(t, app, pid)
 
-	if err := QueueSubjectEvent(app, testBase, ev, "Create"); err != nil {
+	if err := QueueSubjectEvent(app, testBase, ev, nil, "Create"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -167,7 +167,7 @@ func TestQueueSubjectEvent_UpdateAndDeleteTargetTheGroupsCopy(t *testing.T) {
 		addSubjectFollower(t, app, "place:"+pid, "https://a.example/u", "https://a.example/u/inbox", "")
 		ev := eventAt(t, app, pid)
 
-		if err := QueueSubjectEvent(app, testBase, ev, typ); err != nil {
+		if err := QueueSubjectEvent(app, testBase, ev, ev, typ); err != nil {
 			t.Fatal(err)
 		}
 		group := testBase + "/ap/actor/place/" + pid
@@ -194,7 +194,7 @@ func TestQueueSubjectEvent_NoPlaceOrPendingPlaceQueuesNothing(t *testing.T) {
 	addSubjectFollower(t, app, "town:dunkeld", "https://a.example/u", "https://a.example/u/inbox", "")
 
 	for _, ev := range []*core.Record{eventAt(t, app, pending), eventAt(t, app, "")} {
-		if err := QueueSubjectEvent(app, testBase, ev, "Create"); err != nil {
+		if err := QueueSubjectEvent(app, testBase, ev, nil, "Create"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -213,7 +213,7 @@ func TestQueueSubjectEvent_OtherPlacesFollowersAreLeftAlone(t *testing.T) {
 	addSubjectFollower(t, app, "place:"+b, "https://a.example/u", "https://a.example/u/inbox", "")
 	ev := eventAt(t, app, a)
 
-	if err := QueueSubjectEvent(app, testBase, ev, "Create"); err != nil {
+	if err := QueueSubjectEvent(app, testBase, ev, nil, "Create"); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := app.CountRecords("ap_delivery_queue"); n != 0 {

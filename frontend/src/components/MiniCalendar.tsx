@@ -1,9 +1,11 @@
-import { useState } from 'preact/hooks'
 import './MiniCalendar.css'
 import { leadingBlanks, weekdayLabels, type WeekStart } from '../lib/week'
 
 interface Props {
   eventDates?: Map<string, string[]>  // date → unique tag colors ('' = default)
+  month: string                       // YYYY-MM on show
+  onMonthChange: (month: string) => void
+  today: string                       // YYYY-MM-DD in the site zone
   selectedDate?: string               // Currently selected date in YYYY-MM-DD format
   onDateSelect?: (date: string) => void
   weekStartsOn?: WeekStart
@@ -26,12 +28,12 @@ export function MiniCalendar({
   selectedDate,
   onDateSelect,
   weekStartsOn = 'sunday',
+  month: shownMonth,
+  onMonthChange,
+  today,
 }: Props) {
-  const today = new Date()
-  const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1))
-
-  const year = viewDate.getFullYear()
-  const month = viewDate.getMonth()
+  const [year, monthNumber] = shownMonth.split('-').map(Number)
+  const month = monthNumber - 1
 
   // Get first day of month and number of days
   const firstDayOfMonth = new Date(year, month, 1)
@@ -54,17 +56,17 @@ export function MiniCalendar({
   }
 
   const prevMonth = () => {
-    setViewDate(new Date(year, month - 1, 1))
+    onMonthChange(formatDate(new Date(year, month - 1, 1)).slice(0, 7))
   }
 
   const nextMonth = () => {
-    setViewDate(new Date(year, month + 1, 1))
+    onMonthChange(formatDate(new Date(year, month + 1, 1)).slice(0, 7))
   }
 
   const goToToday = () => {
-    setViewDate(new Date(today.getFullYear(), today.getMonth(), 1))
+    onMonthChange(today.slice(0, 7))
     if (onDateSelect) {
-      onDateSelect(formatDate(today))
+      onDateSelect(today)
     }
   }
 
@@ -74,8 +76,6 @@ export function MiniCalendar({
       onDateSelect(formatDate(date))
     }
   }
-
-  const todayStr = formatDate(today)
 
   return (
     <div class="mini-calendar">
@@ -104,11 +104,11 @@ export function MiniCalendar({
           }
 
           const dateStr = formatDate(new Date(year, month, day))
-          const isToday = dateStr === todayStr
+          const isToday = dateStr === today
           const isSelected = dateStr === selectedDate
           const dotColors = eventDates?.get(dateStr)
           const hasEvents = dotColors !== undefined
-          const isPast = new Date(year, month, day) < new Date(today.getFullYear(), today.getMonth(), today.getDate())
+          const isPast = dateStr < today
 
           return (
             <button

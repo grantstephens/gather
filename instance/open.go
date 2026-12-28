@@ -2,7 +2,9 @@ package instance
 
 import (
 	"fmt"
+	"log"
 	"net/http"
+	"os"
 
 	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
@@ -16,6 +18,24 @@ type Instance struct {
 	Handler http.Handler
 }
 
+const encryptionKeyVar = "PB_ENCRYPTION_KEY"
+
+// EncryptionEnv is the environment variable to give PocketBase as the key that
+// encrypts its settings: PB_ENCRYPTION_KEY if it has a length AES takes (16, 24
+// or 32 characters), otherwise none. An unusable key is warned about rather than
+// stopping a site that has run unencrypted so far.
+func EncryptionEnv() string {
+	switch n := len(os.Getenv(encryptionKeyVar)); n {
+	case 16, 24, 32:
+		return encryptionKeyVar
+	case 0:
+		log.Printf("[WARN] %s is not set: PocketBase settings, including the SMTP password, are stored unencrypted. Set this in production.", encryptionKeyVar)
+	default:
+		log.Printf("[WARN] %s must be 32 characters (openssl rand -hex 16), not %d: PocketBase settings are stored UNENCRYPTED.", encryptionKeyVar, n)
+	}
+	return ""
+}
+
 // Open loads the site stored in dataDir, creating and migrating it if needed.
 // It does what apis.Serve does without listening, and without the /_/ dashboard.
 func Open(dataDir string, cfg Config) (*Instance, error) {
@@ -24,7 +44,7 @@ func Open(dataDir string, cfg Config) (*Instance, error) {
 	}
 	app := core.NewBaseApp(core.BaseAppConfig{
 		DataDir:       dataDir,
-		EncryptionEnv: "PB_ENCRYPTION_KEY",
+		EncryptionEnv: EncryptionEnv(),
 		IsDev:         cfg.LogStdout,
 	})
 	Register(app, cfg)

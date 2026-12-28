@@ -14,14 +14,26 @@ on:
     - cron: "0 6 * * 2"
   workflow_dispatch:
 
+# A newer push to main supersedes one still building; releases are left to finish.
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository_owner }}/gather
 
 jobs:
+  # Nothing is published unless it builds and its tests pass.
+  test:
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+
   # Each architecture builds on a native runner (emulating arm64 under QEMU is
   # what made this workflow take ~10 minutes), pushing an untagged image by digest.
   build:
+    needs: test
     strategy:
       fail-fast: true
       matrix:

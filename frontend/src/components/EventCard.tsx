@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { Event, eventPath, getImageUrl } from '../lib/pocketbase'
 import { tagStyle } from '../lib/color'
+import { inSiteZone } from '../lib/siteTime'
 import './EventCard.css'
 
 interface Props {
@@ -10,7 +11,7 @@ interface Props {
 }
 
 export function EventCard({ event, variant = 'featured', priority = false }: Props) {
-  const startDate = new Date(event.start_datetime)
+  const startDate = inSiteZone(event.start_datetime)
   const imageUrl = getImageUrl(event, '400x300')
 
   if (variant === 'compact') {

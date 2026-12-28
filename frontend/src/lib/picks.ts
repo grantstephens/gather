@@ -1,4 +1,5 @@
 import type { Event } from './pocketbase'
+import { siteDate } from './siteTime'
 
 export interface PickerEvent {
   /** The event record's ID, which is what a picks post stores */
@@ -30,11 +31,21 @@ export function pickerEvents(
   ]
 }
 
-/** The local date (YYYY-MM-DD) of the earliest selected event, or '' if none is listed. */
+/**
+ * A record holds a series' first date; this shows each at its next one instead,
+ * under the record's own ID. A series with no date left keeps the record's.
+ */
+export function withNextDates(events: Event[], findNext: (id: string) => Promise<Event | undefined>): Promise<Event[]> {
+  return Promise.all(events.map(async event => {
+    if (!event.recurrence_rule) return event
+    const next = await findNext(event.id).catch(() => undefined)
+    return next ? { ...event, start_datetime: next.start_datetime, end_datetime: next.end_datetime } : event
+  }))
+}
+
+/** The date (YYYY-MM-DD) of the earliest selected event, or '' if none is listed. */
 export function earliestDate(events: PickerEvent[], selectedIds: string[]): string {
   const starts = events.filter(e => selectedIds.includes(e.id)).map(e => new Date(e.start).getTime())
   if (starts.length === 0) return ''
-  const d = new Date(Math.min(...starts))
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  return siteDate(new Date(Math.min(...starts)))
 }

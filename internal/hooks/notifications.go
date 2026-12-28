@@ -297,7 +297,8 @@ func sendMail(app core.App, to, subject, htmlBody, textBody, eventId string) boo
 	}
 
 	if err := app.NewMailClient().Send(message); err != nil {
-		log.Printf("[WARN] Failed to send email to %s for event %s: %v", to, eventId, err)
+		// the recipient stays out of the log, including in the server's reply
+		log.Printf("[WARN] Failed to send email for event %s: %s", eventId, strings.ReplaceAll(err.Error(), to, "[address]"))
 		return false
 	}
 	return true

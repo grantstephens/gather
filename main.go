@@ -19,12 +19,9 @@ func main() {
 
 	app := pocketbase.NewWithConfig(pocketbase.Config{
 		// LOG_STDOUT=1 enables dev-mode pretty printing of all logs to stdout
-		DefaultDev: os.Getenv("LOG_STDOUT") != "",
+		DefaultDev:           os.Getenv("LOG_STDOUT") != "",
+		DefaultEncryptionEnv: instance.EncryptionEnv(),
 	})
-
-	if os.Getenv("PB_ENCRYPTION_KEY") == "" {
-		log.Println("[WARN] PB_ENCRYPTION_KEY is not set — sensitive fields will be stored unencrypted. Set this in production.")
-	}
 
 	frontend, err := frontendFS()
 	if err != nil {

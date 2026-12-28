@@ -9,6 +9,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"github.com/grantstephens/gather/internal/recurrence"
 	"github.com/grantstephens/gather/internal/tz"
 )
 
@@ -58,7 +59,7 @@ func GeneratePicksHTML(app core.App, slug, baseURL string) ([]byte, error) {
 	var events []picksEvent
 	for _, eventID := range picks.GetStringSlice("events") {
 		ev, err := app.FindRecordById("events", eventID)
-		if err != nil {
+		if err != nil || ev.GetString("status") != "published" {
 			continue
 		}
 
@@ -69,6 +70,10 @@ func GeneratePicksHTML(app core.App, slug, baseURL string) ([]byte, error) {
 		evURL := fmt.Sprintf("%s/event/%s", baseURL, evSlug)
 
 		startTime := ev.GetDateTime("start_datetime").Time()
+		// A series shows its next date, not the one it began on.
+		if next, ok := recurrence.Next(ev, time.Now(), tz.Of(app)); ok {
+			startTime = next
+		}
 		dateStr := ""
 		if !startTime.IsZero() {
 			dateStr = startTime.In(tz.Of(app)).Format("Monday 2 January, 3:04 PM")

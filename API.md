@@ -143,7 +143,7 @@ Authorization: Bearer {token}  # Optional for anonymous
 | `place` | string | No | Place ID from `/api/collections/places/records` |
 | `tags` | string[] | No | Array of tag IDs |
 | `image` | File | No | Max 20MB and 50 megapixels, JPEG/PNG/WebP/GIF (not animated) |
-| `author_email` | string | Conditional | Required if not authenticated. Only admins and editors can read it back. Deleted once the approval or rejection email has been sent, or at once if the event needs no moderation |
+| `author_email` | string | Conditional | Required if not authenticated. Only admins and editors can read it back. Deleted once the event is moderated (after the approval or rejection email is attempted), or at once if it needs no moderation |
 | `status` | string | No | What you ask for. With moderation on (the default), anyone but editors and admins ends up `pending` whatever they send (`draft` is kept). With moderation off, their events are saved as `published` |
 | `image_display` | string | No | `cropped` or `full`; empty uses the site default |
 | `recurrence_rule` | string | No | iCalendar RRULE format |
@@ -251,6 +251,8 @@ curl "http://localhost:8090/api/collections/events/records?filter=tags.id%3D%27t
 
 `GET /api/events/expanded/{id}` (one event, or one date of a series as `{id}__{YYYYMMDD}`) and `GET /ics/event/{id}` follow the same visibility rules: unpublished events are `404` except to editors and admins sending their token.
 
+`GET /api/events/expanded?start=&end=&town=&tags=` lists published events with recurring ones expanded. `tags` is a comma-separated list of tag ids, and an event with any of them matches. `start` and `end` (`YYYY-MM-DD`) are limited to a year before and two years after today.
+
 ### Upcoming Events by Place or Tag
 
 ```http
@@ -323,8 +325,9 @@ Authenticated Submission:
 **Important Constraints:**
 
 1. Events cannot be published if their associated place has `status='pending'`
-2. Events cannot be published if any associated tag has `status='pending'`
+2. Events cannot be published if any associated tag has `status='pending'`. An admin or editor publishing an event approves its pending place and tags
 3. Status transitions require proper permissions
+4. Unpublished events are visible only to admins, editors and the signed-in author
 
 ---
 
@@ -391,6 +394,8 @@ Authorization: Bearer {token}  # Optional
 ```
 
 **Note:** Places created by non-admin users have `status='pending'` and require approval before events can reference them in published state.
+
+If a guest or member creates a place with the `osm_id` and `osm_type` of one still pending, or a tag with the name of one still pending, the existing record is returned and nothing new is created.
 
 ### List Places
 
@@ -510,6 +515,8 @@ curl http://localhost:8090/ics/tag/wellness
 curl http://localhost:8090/ics/event/event_abc123
 ```
 
+RSS feeds hold at most 50 events and iCalendar feeds at most 1000: current and upcoming ones first, then, while there is room, the most recent past ones.
+
 **Note:** All feeds are cached for 5 minutes with stale-while-revalidate.
 
 ---
@@ -565,8 +572,9 @@ curl http://localhost:8090/ics/event/event_abc123
 
 Gather enforces rate limiting by default on sensitive endpoints:
 
-- **Authentication** (`/api/collections/users/auth-with-password`) — rate limited to prevent brute-force attacks
-- **Event submission** — rate limited for anonymous submissions
+- **Authentication** (`/api/collections/users/auth-with-password` and the other auth endpoints) — 10 per minute per IP, signed in or not, to prevent brute-force attacks
+- **Creating records** (including event submission) — 20 per minute per IP for visitors, 60 for signed-in users; superusers are not limited
+- **ActivityPub inboxes** (`POST /ap/...`) — 60 per minute per IP
 
 For additional protection at the network level, you can also configure rate limiting in your reverse proxy (nginx, Caddy).
 
@@ -653,7 +661,7 @@ curl "http://localhost:8090/api/collections/events/records?filter=status%3D%27pu
 
 ### 6. Handle Image Uploads
 
-Images are automatically converted to WebP and thumbnailed:
+Images are automatically converted to WebP and thumbnailed. Images with a side over 16383 pixels are scaled down, EXIF and XMP metadata is removed, and event images named `.svg` are refused:
 
 ```bash
 # Upload image with event
@@ -846,14 +854,14 @@ Gather publishes events over ActivityPub to the Fediverse (Mastodon and similar)
 
 | Actor | Type | Handle (WebFinger) | URLs |
 |---|---|---|---|
-| Instance | `Service` | `events@host` | `GET /ap/actor`, `GET /ap/outbox`, `GET /ap/actor/followers`, `POST /ap/inbox` |
-| Relay | `Application` | `relay@host` | `GET /ap/relay`, `POST /ap/relay/inbox` |
+| Instance | `Service` | `events@host` | `GET /ap/actor`, `GET /ap/outbox`, `GET /ap/actor/followers` (a count only), `POST /ap/inbox` |
+| Relay | `Application` | `relay@host` | `GET /ap/relay`, `GET /ap/relay/outbox` (empty), `GET /ap/relay/followers` (a count only), `POST /ap/relay/inbox` |
 | Venue | `Group` | `{place-slug}@host` | `GET /ap/actor/place/{placeId}` and `/followers`, `/outbox`, `POST /inbox`, `GET /events/{eventId}` under it |
 | Town | `Group` | `town-{city-slug}@host` | `GET /ap/actor/town/{city-slug}` and the same sub-paths |
 
 Other URLs: `GET /.well-known/webfinger?resource=acct:{handle}@host`, and `GET /ap/events/{eventId}`, the canonical object for an event.
 
-Inbox requests must carry a valid HTTP Signature (draft-cavage, `rsa-sha256`); the signing key is fetched from the sender's actor, PKCS#1 and PKIX public keys are both accepted, and the `host` header is checked against the request's `Host`.
+Inbox requests must carry a valid HTTP Signature (draft-cavage, `rsa-sha256`); the signing key is fetched from the sender's actor, PKCS#1 and PKIX public keys are both accepted, and the `host` header is checked against the request's `Host`. The request must be addressed to this site's host, a `Follow` must name the actor whose inbox it is sent to, the follower's inbox must be on the same server as its actor, and RSA keys must be 1024 to 8192 bits.
 
 `ap_enabled` (Admin > Settings > Advanced > Enable ActivityPub federation) switches all of this on and off. While it is off, every `/ap/...` route and `/.well-known/webfinger` answer `404`, the delivery worker, the event-post schedule and the picks announcement do nothing, and event hooks queue no activities. Anything already in the delivery queue waits until it is turned back on. A fresh install has it on.
 
@@ -893,7 +901,7 @@ A cancelled event is sent as an update, not a delete, because `/ap/events/{id}` 
 
 ### Event object
 
-`GET /ap/events/{eventId}` returns the Event for `published` and `cancelled` events. For anything else (draft, pending, missing) it returns `410 Gone` with a `Tombstone` that reveals nothing about the event. Group copies behave the same way, and also return `410` when the event is not at that venue or in that town.
+`GET /ap/events/{eventId}` returns the Event for `published` events and for `cancelled` ones that had been published. For anything else (draft, pending, rejected, missing) it returns `410 Gone` with a `Tombstone` that reveals nothing about the event. Group copies behave the same way, and also return `410` when the event is not at that venue or in that town.
 
 | Field | Source |
 |---|---|
@@ -911,7 +919,7 @@ The JSON-LD context uses Mobilizon's namespace `https://mobilizon.org/ns#`. A re
 
 ### Delivery
 
-Activities are queued in `ap_delivery_queue` and sent by a worker that runs every 5 minutes (`POST /api/ap/retry-queue` runs it immediately, for admins). Failures retry with exponential backoff, up to 5 attempts, then are dropped.
+Activities are queued in `ap_delivery_queue` and sent by a worker that runs every 5 minutes (`POST /api/ap/retry-queue` runs it immediately, for admins). Each inbox gets its activities in order. Failures (anything but a 2xx; redirects are not followed) retry with exponential backoff for about three days, up to 12 attempts, holding back later activities for that inbox, then are dropped. An inbox answering `410 Gone` is removed along with its followers.
 
 ### Collections
 
@@ -932,7 +940,17 @@ For issues, questions, or feature requests:
 ## Changelog
 
 ### Unreleased
-- Submitters' email addresses are deleted once the approval or rejection email has been sent, or at once if the event needs no moderation
+- Security fix: guests can no longer edit unpublished events that have no author
+- Security fix: hidden picks are only returned to admins and editors
+- Fix: signed-in authors can view their own unpublished events
+- Fix: only publishing an event approves its pending place and tags (rejecting or editing it no longer does), now for editors as well as admins
+- Fix: a second submission using a still-pending venue or tag reuses it instead of failing
+- Fix: realtime updates work for clients that accept compressed responses
+- Fix: images are converted one at a time to limit memory use; very large images are scaled down; uploaded WebP files lose their EXIF and XMP metadata; an event image named `.svg` is refused instead of deleting the event
+- Submitters' email addresses are deleted once their event is moderated (after the approval or rejection email is attempted), or at once if it needs no moderation
+- Fix: selecting several tags lists events with any of them
+- Fix: recurrence rules are validated more strictly (unsupported parts, huge values and rules with no dates are refused); a date-only or midnight `UNTIL` includes that day
+- Change: `/api/events/expanded` limits its date range and is rate limited
 - Fix: server-rendered pages, structured data and newsletter emails show times in the `TZ` zone, not always in `Europe/London`
 - Security fix: ActivityPub requests, including deliveries, only connect to public addresses, checked at connect time. `HTTP_PROXY` is no longer used for them
 - Fix: a yearly event no longer drops out of listings just after it happens when its next date is 366 days away. Open-ended series now expand up to two years ahead
@@ -944,6 +962,12 @@ For issues, questions, or feature requests:
 - Settings flags renamed to `*_enabled` (`anonymous_submissions_enabled`, `moderation_enabled`, `full_height_images_enabled`, `weekend_picks_enabled`); `monday_as_start_of_week` is now `week_start`
 - Mobilizon federation: `Event` objects at `/ap/events/{id}`, relay actor `relay@host`, lazily-created venue and town `Group` actors, `TZ` used for event times
 - Fix: inbox signature verification now accepts PKCS#1 public keys and checks the `host` header against the request `Host`
+- Security fix: signing in no longer lifts the rate limit on authentication attempts, and signed-in users are limited to 60 new records a minute
+- Security fix: ActivityPub inboxes are rate limited, refuse requests signed for another server, and only deliver to a follower's own server
+- Fix: fediverse posts are dated when posted; deliveries keep their order, are retried for about three days and stop to inboxes that are gone
+- Fix: events that change venue move between venue and town followers; rejected submissions are not served over ActivityPub
+- Fix: `PB_ENCRYPTION_KEY` of a length other than 32 characters no longer stops settings being read or saved; it is ignored with a warning
+- Change: `GET /ap/actor/followers` returns a count only
 
 ### Version 1.0 (2025-03-17)
 - Initial API specification

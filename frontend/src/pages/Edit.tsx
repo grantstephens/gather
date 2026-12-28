@@ -7,13 +7,8 @@ import { MarkdownEditor } from '../components/MarkdownEditor'
 import { RecurrencePicker } from '../components/RecurrencePicker'
 import { ImageDisplayField } from '../components/ImageDisplayField'
 import { isFullHeight, type ImageDisplay } from '../lib/imageDisplay'
+import { eventTimes, siteDate, siteTime } from '../lib/siteTime'
 import './Submit.css'
-
-// YYYY-MM-DD in local time (toISOString() would give the UTC date)
-function toLocalDateInput(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-}
 
 interface Props {
   path?: string
@@ -60,14 +55,12 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
         setDescription(loadedEvent.description || '')
 
         // Parse dates
-        const start = new Date(loadedEvent.start_datetime)
-        setStartDate(toLocalDateInput(start))
-        setStartTime(start.toTimeString().slice(0, 5))
+        setStartDate(siteDate(loadedEvent.start_datetime))
+        setStartTime(siteTime(loadedEvent.start_datetime))
 
         if (loadedEvent.end_datetime) {
-          const end = new Date(loadedEvent.end_datetime)
-          setEndDate(toLocalDateInput(end))
-          setEndTime(end.toTimeString().slice(0, 5))
+          setEndDate(siteDate(loadedEvent.end_datetime))
+          setEndTime(siteTime(loadedEvent.end_datetime))
         }
 
         if (loadedEvent.expand?.place) {
@@ -126,6 +119,12 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
       return
     }
 
+    const times = eventTimes({ startDate, startTime, endDate, endTime })
+    if ('error' in times) {
+      setError(times.error)
+      return
+    }
+
     setSubmitting(true)
 
     try {
@@ -134,10 +133,12 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
         const formData = new FormData()
         formData.append('title', title.trim())
         formData.append('description', description.trim())
-        formData.append('start_datetime', new Date(`${startDate}T${startTime}`).toISOString())
-        formData.append('end_datetime', endDate && endTime ? new Date(`${endDate}T${endTime}`).toISOString() : '')
+        formData.append('start_datetime', times.start)
+        formData.append('end_datetime', times.end)
         formData.append('place', place?.id || '')
         tags.forEach((t) => formData.append('tags', t.id))
+        // without any key the old tags would stay
+        if (tags.length === 0) formData.append('tags', '')
         formData.append('recurrence_rule', recurrenceRule)
         formData.append('image', image)
         formData.append('image_display', imageDisplay)
@@ -147,8 +148,8 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
         const updateData: Record<string, unknown> = {
           title: title.trim(),
           description: description.trim(),
-          start_datetime: new Date(`${startDate}T${startTime}`).toISOString(),
-          end_datetime: endDate && endTime ? new Date(`${endDate}T${endTime}`).toISOString() : '',
+          start_datetime: times.start,
+          end_datetime: times.end,
           place: place?.id || '',
           tags: tags.map(t => t.id),
           recurrence_rule: recurrenceRule,
@@ -254,7 +255,7 @@ export function Edit({ id, fullHeightDefault = false }: Props) {
           <RecurrencePicker
             value={recurrenceRule}
             onChange={setRecurrenceRule}
-            startDate={startDate && startTime ? `${startDate}T${startTime}` : ''}
+            startDate={startDate}
           />
         </div>
 

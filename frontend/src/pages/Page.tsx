@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
+import { renderMarkdown } from '../lib/markdown'
 import { pb } from '../lib/pocketbase'
 import type { PageRecord } from '../lib/pocketbase'
 import './Page.css'
@@ -52,7 +51,7 @@ export function Page({ slug }: Props) {
         <div
           class="page-content"
           dangerouslySetInnerHTML={{
-            __html: DOMPurify.sanitize(marked.parse(page.content) as string)
+            __html: renderMarkdown(page.content)
           }}
         />
       )}

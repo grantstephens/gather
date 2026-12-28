@@ -47,20 +47,17 @@ func picksToNote(picks *core.Record, baseURL string) Note {
 		picksURL,
 	)
 
-	published := picks.GetDateTime("created").Time()
-	if published.IsZero() {
-		published = time.Now()
-	}
-
 	return Note{
 		Type:         "Note",
 		ID:           fmt.Sprintf("%s/ap/picks/%s", baseURL, picks.Id),
 		AttributedTo: baseURL + "/ap/actor",
 		Content:      content,
-		Published:    published,
-		URL:          picksURL,
-		To:           []string{"https://www.w3.org/ns/activitystreams#Public"},
-		Cc:           []string{baseURL + "/ap/actor/followers"},
+		// The announcement, not when the post was written: Mastodon leaves old
+		// statuses out of home timelines.
+		Published: time.Now(),
+		URL:       picksURL,
+		To:        []string{"https://www.w3.org/ns/activitystreams#Public"},
+		Cc:        []string{baseURL + "/ap/actor/followers"},
 	}
 }
 

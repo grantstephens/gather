@@ -1,40 +1,15 @@
 import { useEffect, useState } from 'preact/hooks'
 import { NewsletterBand } from '../components/NewsletterSignup'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
-import { pb, PicksRecord, Event } from '../lib/pocketbase'
+import { renderMarkdown } from '../lib/markdown'
+import { withNextDates } from '../lib/picks'
+import { siteDate, weekendOf } from '../lib/siteTime'
+import { usePageTitle } from '../lib/title'
+import { pb, findOccurrence, PicksRecord, Event } from '../lib/pocketbase'
 import { EventCard } from '../components/EventCard'
 import './Picks.css'
 
 interface Props {
   path?: string
-}
-
-function getThisWeekendWindow(): { start: Date; end: Date } {
-  const now = new Date()
-  const day = now.getDay()
-  let daysToFri: number
-  if (day === 5) daysToFri = 0
-  else if (day === 6) daysToFri = -1
-  else if (day === 0) daysToFri = -2
-  else daysToFri = 5 - day
-
-  const friStart = new Date(now)
-  friStart.setDate(now.getDate() + daysToFri)
-  friStart.setHours(0, 0, 0, 0)
-
-  const sunEnd = new Date(friStart)
-  sunEnd.setDate(friStart.getDate() + 2)
-  sunEnd.setHours(23, 59, 59, 999)
-
-  return { start: friStart, end: sunEnd }
-}
-
-function isThisWeekend(post: PicksRecord): boolean {
-  if (!post.start_date) return false
-  const { start, end } = getThisWeekendWindow()
-  const d = new Date(post.start_date)
-  return d >= start && d <= end
 }
 
 function sortedEvents(events: Event[]): Event[] {
@@ -47,16 +22,22 @@ export function Picks(_props: Props) {
   const [posts, setPosts] = useState<PicksRecord[]>([])
   const [loading, setLoading] = useState(true)
 
+  usePageTitle('Picks')
+  const weekend = weekendOf(siteDate())
+
   useEffect(() => {
-    document.title = 'Picks'
-    const today = new Date().toISOString().split('T')[0]
+    // From Friday, so this weekend's post stays up through the weekend
     pb.collection('picks').getFullList<PicksRecord>({
-      filter: `hidden = false && start_date >= "${today}"`,
+      filter: `hidden = false && start_date >= "${weekend.friday}"`,
       sort: 'start_date',
       expand: 'events,events.place,events.tags',
       '$autoCancel': false,
-    }).then(records => {
-      setPosts(records)
+    }).then(async records => {
+      setPosts(await Promise.all(records.map(async post =>
+        post.expand?.events
+          ? { ...post, expand: { events: await withNextDates(post.expand.events, findOccurrence) } }
+          : post
+      )))
     }).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
@@ -70,7 +51,9 @@ export function Picks(_props: Props) {
       ) : (
         <div class="picks-list">
           {posts.map(post => {
-            const current = isThisWeekend(post)
+            // start_date is a calendar date; its time part is always midnight
+            const day = post.start_date?.slice(0, 10) ?? ''
+            const current = day >= weekend.friday && day <= weekend.sunday
             return (
               <article key={post.id} class={`picks-item${current ? ' picks-item--current' : ''}`}>
                 <header class="picks-item-header">
@@ -80,7 +63,7 @@ export function Picks(_props: Props) {
                     <div
                       class="picks-item-blurb"
                       dangerouslySetInnerHTML={{
-                        __html: DOMPurify.sanitize(marked.parse(post.blurb) as string)
+                        __html: renderMarkdown(post.blurb)
                       }}
                     />
                   )}

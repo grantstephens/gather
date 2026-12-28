@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildLLMsTxtStartsWithSingleH1(t *testing.T) {
-	result := BuildLLMsTxt("https://example.com", "Example Events", "A test instance.")
+	result := BuildLLMsTxt("https://example.com", "Example Events", "A test instance.", true, true)
 	lines := strings.Split(strings.TrimLeft(result, "\n"), "\n")
 	if !strings.HasPrefix(lines[0], "# ") {
 		t.Errorf("llms.txt must start with a single H1, got first line: %q", lines[0])
@@ -19,7 +19,7 @@ func TestBuildLLMsTxtStartsWithSingleH1(t *testing.T) {
 }
 
 func TestBuildLLMsTxtUsesAbsoluteURLs(t *testing.T) {
-	result := BuildLLMsTxt("https://example.com", "Example Events", "A test instance.")
+	result := BuildLLMsTxt("https://example.com", "Example Events", "A test instance.", true, true)
 	for _, link := range []string{
 		"](https://example.com/)",
 		"](https://example.com/api/search)",
@@ -37,7 +37,7 @@ func TestBuildLLMsTxtUsesAbsoluteURLs(t *testing.T) {
 }
 
 func TestBuildLLMsTxtFallsBackWhenDescriptionEmpty(t *testing.T) {
-	result := BuildLLMsTxt("https://example.com", "Example Events", "")
+	result := BuildLLMsTxt("https://example.com", "Example Events", "", true, true)
 	if strings.Contains(result, "\n> \n") {
 		t.Error("llms.txt should never emit an empty blockquote line")
 	}

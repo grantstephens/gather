@@ -2,11 +2,11 @@ package hooks
 
 import (
 	"bytes"
-	"errors"
 	"image"
 	"io"
 	"log"
 	"path/filepath"
+	"sync"
 
 	validation "github.com/pocketbase/ozzo-validation/v4"
 	"github.com/pocketbase/pocketbase/core"
@@ -19,30 +19,35 @@ import (
 // can declare enormous dimensions. 50 megapixel phone cameras fit.
 const maxImagePixels = 50_000_000
 
+// imageWork lets one image be converted at a time in the whole process: decoding
+// a single one can take most of a gigabyte.
+var imageWork sync.Mutex
+
 // RegisterImageConversionHooks registers hooks to convert uploaded images to WebP
 func RegisterImageConversionHooks(app core.App) {
 	// Every file field, as any of them can be asked for a thumbnail
 	app.OnRecordValidate().BindFunc(refuseHugeImage)
+	app.OnRecordValidate().BindFunc(stripUploadMetadata)
 
 	// An animation can't be converted. Refuse it before anything is saved.
 	app.OnRecordValidate("events", "settings").BindFunc(refuseAnimatedGIF)
 
-	// Events collection: image field, no SVG allowed
+	app.OnRecordValidate("events").BindFunc(refuseSVG)
+
 	app.OnRecordAfterCreateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
-		return convertAndReplaceImage(e, "image", false)
+		return convertAndReplaceImage(e, "image")
 	})
 
 	app.OnRecordAfterUpdateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
-		return convertAndReplaceImage(e, "image", false)
+		return convertAndReplaceImage(e, "image")
 	})
 
-	// Settings collection: favicon field, allow SVG
 	app.OnRecordAfterCreateSuccess("settings").BindFunc(func(e *core.RecordEvent) error {
-		return convertAndReplaceImage(e, "favicon", true)
+		return convertAndReplaceImage(e, "favicon")
 	})
 
 	app.OnRecordAfterUpdateSuccess("settings").BindFunc(func(e *core.RecordEvent) error {
-		return convertAndReplaceImage(e, "favicon", true)
+		return convertAndReplaceImage(e, "favicon")
 	})
 
 	// Serve pre-generated WebP thumbnails instead of PocketBase's PNG thumbnails
@@ -76,6 +81,56 @@ func refuseHugeImage(e *core.RecordEvent) error {
 	return e.Next()
 }
 
+// stripUploadMetadata removes EXIF and XMP, which can hold a GPS position, from
+// newly uploaded WebP files. Other formats lose it when they are converted.
+func stripUploadMetadata(e *core.RecordEvent) error {
+	for _, field := range e.Record.Collection().Fields {
+		if field.Type() != core.FieldTypeFile {
+			continue
+		}
+		for _, file := range e.Record.GetUnsavedFiles(field.GetName()) {
+			if err := stripWebPFile(file); err != nil {
+				return err
+			}
+		}
+	}
+	return e.Next()
+}
+
+func stripWebPFile(file *filesystem.File) error {
+	r, err := file.Reader.Open()
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	var header [12]byte
+	if _, err := io.ReadFull(r, header[:]); err != nil || !images.IsWebP(header[:]) {
+		return nil // not a WebP
+	}
+	rest, err := io.ReadAll(r)
+	if err != nil {
+		return err
+	}
+	data := append(header[:], rest...)
+	if stripped := images.StripWebPMetadata(data); len(stripped) != len(data) {
+		file.Reader = &filesystem.BytesReader{Bytes: stripped}
+		file.Size = int64(len(stripped))
+	}
+	return nil
+}
+
+// refuseSVG fails validation of an event image named .svg. The type check looks
+// at the content, so a PNG with that name would otherwise pass.
+func refuseSVG(e *core.RecordEvent) error {
+	for _, file := range e.Record.GetUnsavedFiles("image") {
+		if filepath.Ext(file.Name) == ".svg" {
+			return validation.Errors{"image": validation.NewError("validation_svg_image",
+				"SVG images are not supported - please upload a JPEG, PNG, WebP or GIF")}
+		}
+	}
+	return e.Next()
+}
+
 // refuseAnimatedGIF fails validation of a newly uploaded animated GIF
 func refuseAnimatedGIF(e *core.RecordEvent) error {
 	field := "image"
@@ -99,38 +154,30 @@ func refuseAnimatedGIF(e *core.RecordEvent) error {
 }
 
 // convertAndReplaceImage converts saved images to WebP and replaces them
-func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool) error {
+func convertAndReplaceImage(e *core.RecordEvent, fieldName string) error {
+	convertImage(e, fieldName)
+	return e.Next()
+}
+
+// convertImage does the work of convertAndReplaceImage. A failure is logged and
+// leaves the upload as it was, without failing the request.
+func convertImage(e *core.RecordEvent, fieldName string) {
 	// Get the current filename(s) from the record
 	filename := e.Record.GetString(fieldName)
-	if filename == "" {
-		return e.Next() // No file uploaded
+
+	// Nothing uploaded, already WebP, or a vector favicon
+	if ext := filepath.Ext(filename); filename == "" || ext == ".webp" || ext == ".svg" {
+		return
 	}
 
-	// Skip if already WebP
-	if filepath.Ext(filename) == ".webp" {
-		return e.Next()
-	}
-
-	// Skip SVG if allowed (don't convert vector graphics)
-	if filepath.Ext(filename) == ".svg" && allowSVG {
-		return e.Next()
-	}
-
-	// Reject SVG if not allowed
-	if filepath.Ext(filename) == ".svg" && !allowSVG {
-		log.Printf("SVG upload rejected for %s.%s", e.Record.Collection().Name, fieldName)
-		// Delete the record since we're in an AfterSuccess hook and can't fail the request cleanly
-		if err := e.App.Delete(e.Record); err != nil {
-			log.Printf("Failed to delete record with invalid SVG: %v", err)
-		}
-		return errors.New("SVG images are not supported for this field")
-	}
+	imageWork.Lock()
+	defer imageWork.Unlock()
 
 	// Get filesystem
 	fs, err := e.App.NewFilesystem()
 	if err != nil {
 		log.Printf("Failed to get filesystem: %v", err)
-		return e.Next() // Don't fail the whole request
+		return
 	}
 	defer fs.Close()
 
@@ -142,14 +189,14 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	fileHandle, err := fs.GetReader(filePath)
 	if err != nil {
 		log.Printf("Failed to open file %s: %v", filePath, err)
-		return e.Next() // File might not exist yet, skip
+		return // File might not exist yet, skip
 	}
 
 	fileData, err := io.ReadAll(fileHandle)
 	fileHandle.Close()
 	if err != nil {
 		log.Printf("Failed to read file %s: %v", filePath, err)
-		return e.Next()
+		return
 	}
 
 	// Convert to WebP
@@ -160,12 +207,12 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	webpBytes, newFilename, err := images.ConvertToWebP(bytes.NewReader(fileData), filename, 85, maxDimension)
 	if err != nil {
 		log.Printf("Image conversion failed for %s: %v", filename, err)
-		return e.Next() // Don't fail the request
+		return
 	}
 
 	// If filename didn't change (e.g., was already WebP), nothing to do
 	if newFilename == filename {
-		return e.Next()
+		return
 	}
 
 	// Write the WebP file before deleting the original so that if the upload
@@ -173,7 +220,7 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 	newFilePath := basePath + "/" + newFilename
 	if err := fs.Upload(webpBytes, newFilePath); err != nil {
 		log.Printf("Failed to write WebP file %s: %v", newFilePath, err)
-		return e.Next()
+		return
 	}
 
 	// Delete the original only after the WebP is safely stored
@@ -211,8 +258,6 @@ func convertAndReplaceImage(e *core.RecordEvent, fieldName string, allowSVG bool
 			filename, newFilename, e.Record.Collection().Name, fieldName,
 			(1.0-float64(len(webpBytes))/float64(len(fileData)))*100)
 	}
-
-	return e.Next()
 }
 
 // generateAndSaveWebPThumbnail generates a WebP thumbnail and saves it to the thumbs directory

@@ -3,13 +3,10 @@ package activitypub
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"time"
 
 	"github.com/pocketbase/pocketbase/core"
-
-	"github.com/grantstephens/gather/internal/background"
 )
 
 // The relay actor (relay@host, type Application) exists because Mobilizon only lists
@@ -48,94 +45,32 @@ func RelayActorJSON(app core.App, baseURL string) ([]byte, error) {
 	return json.MarshalIndent(actor, "", "  ")
 }
 
+// HandleRelayInbox takes the Follows and Undos of the relay actor.
 func HandleRelayInbox(app core.App, baseURL string, r *http.Request) error {
-	data, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	if err := signatureVerifier(app, baseURL, r, data); err != nil {
-		return fmt.Errorf("%w: %v", ErrUnauthorized, err)
-	}
-	var a IncomingActivity
-	if err := json.Unmarshal(data, &a); err != nil {
-		return err
-	}
-
-	switch a.Type {
-	case "Follow":
-		background.Go(app, func() {
-			if err := handleRelayFollow(app, baseURL, a, data); err != nil {
-				app.Logger().Error("ap-relay: failed to handle Follow", "actor", a.Actor, "error", err)
-			}
-		})
-	case "Undo":
-		background.Go(app, func() {
-			if err := handleRelayUndo(app, a); err != nil {
-				app.Logger().Error("ap-relay: failed to handle Undo", "actor", a.Actor, "error", err)
-			}
-		})
-	default:
-		app.Logger().Info("ap-relay: ignoring activity type", "type", a.Type, "actor", a.Actor)
-	}
-	return nil
+	return receive(app, baseURL, r, localInbox{
+		actorID:  relayID(baseURL),
+		table:    "ap_relay_followers",
+		acceptID: relayID(baseURL) + "/accept",
+	})
 }
 
-func handleRelayFollow(app core.App, baseURL string, a IncomingActivity, raw []byte) error {
-	info, err := fetchActor(app, baseURL, a.Actor)
-	if err != nil {
-		return fmt.Errorf("fetchActor %s: %w", a.Actor, err)
+// RelayCollection serves the relay actor's "followers" or "outbox" collection,
+// which give a count at most.
+func RelayCollection(app core.App, baseURL, which string) ([]byte, error) {
+	total := 0
+	if which == "followers" {
+		n, err := app.CountRecords("ap_relay_followers")
+		if err != nil {
+			return nil, err
+		}
+		total = int(n)
 	}
-
-	if err := saveRelayFollower(app, a.Actor, info); err != nil {
-		return err
-	}
-
-	accept := Activity{
-		Context: "https://www.w3.org/ns/activitystreams",
-		Type:    "Accept",
-		ID:      fmt.Sprintf("%s/ap/relay/accept/%d", baseURL, time.Now().UnixNano()),
-		Actor:   relayID(baseURL),
-		To:      []string{a.Actor},
-		Object:  json.RawMessage(raw),
-	}
-	return QueueDelivery(app, accept, info.Inbox)
-}
-
-// saveRelayFollower is find-or-create under followMu: Follows are retried and
-// handled concurrently, and two inserts for one actor would double every delivery.
-func saveRelayFollower(app core.App, actorURL string, info *ActorInfo) error {
-	followMu.Lock()
-	defer followMu.Unlock()
-
-	if existing, _ := app.FindFirstRecordByFilter("ap_relay_followers", "actor_url = {:u}", map[string]any{"u": actorURL}); existing != nil {
-		return nil
-	}
-	col, err := app.FindCollectionByNameOrId("ap_relay_followers")
-	if err != nil {
-		return err
-	}
-	rec := core.NewRecord(col)
-	rec.Set("actor_url", actorURL)
-	rec.Set("inbox_url", info.Inbox)
-	rec.Set("shared_inbox_url", info.SharedInbox)
-	if err := app.Save(rec); err != nil {
-		return fmt.Errorf("save relay follower: %w", err)
-	}
-	return nil
-}
-
-func handleRelayUndo(app core.App, a IncomingActivity) error {
-	var obj struct {
-		Type string `json:"type"`
-	}
-	if err := json.Unmarshal(a.Object, &obj); err != nil || obj.Type != "Follow" {
-		return nil
-	}
-	rec, err := app.FindFirstRecordByFilter("ap_relay_followers", "actor_url = {:u}", map[string]any{"u": a.Actor})
-	if err != nil {
-		return nil // already gone
-	}
-	return app.Delete(rec)
+	return json.Marshal(OrderedCollection{
+		Context:    "https://www.w3.org/ns/activitystreams",
+		Type:       "OrderedCollection",
+		ID:         relayID(baseURL) + "/" + which,
+		TotalItems: total,
+	})
 }
 
 // QueueRelayEvent sends an event lifecycle activity ("Create", "Update" or "Delete") to every

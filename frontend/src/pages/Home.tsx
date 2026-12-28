@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'preact/hooks'
 import { marked } from 'marked'
 import { pb, Event, Tag, PicksRecord } from '../lib/pocketbase'
+import { addDays, monthEnd, siteDate, siteTime, weekendOf } from '../lib/siteTime'
 import { usePageTitle } from '../lib/title'
 import { MiniCalendar } from '../components/MiniCalendar'
 import type { WeekStart } from '../lib/week'
@@ -37,7 +38,10 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
   const pageRef = useRef(1)
   const loadingMoreRef = useRef(false)
   const sentinelRef = useRef<HTMLDivElement>(null)
-  const today = new Date().toISOString().split('T')[0]
+  const today = siteDate()
+  const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7))
+  // Bumped when the filters change, so late replies for the old ones are dropped.
+  const generation = useRef(0)
   const [currentPicks, setCurrentPicks] = useState<PicksRecord | null>(null)
   const [nextPicks, setNextPicks] = useState<PicksRecord | null>(null)
   // Reset all filters when the brand/logo link is clicked
@@ -55,41 +59,45 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
   // Serialise selectedTags for use as a dependency key (Sets aren't comparable)
   const selectedTagsKey = [...selectedTags].sort().join(',')
 
-  // Fetch dates + tag colors for the calendar.
-  // '$autoCancel': false prevents the SDK from cancelling this request when the
-  // main events getList fires (both use the same collection path as requestKey).
+  // Dates + tag colors for the month on show. It asks the listing's own endpoint,
+  // so every date of a series gets a dot and the tag filter matches the list's.
   useEffect(() => {
-    const filters = [`status = 'published'`, `start_datetime >= '${today}'`]
-    if (selectedTags.size > 0) {
-      filters.push(`(${[...selectedTags].map(id => `tags.id ?= '${id}'`).join(' || ')})`)
-    }
-    // 200 events/month is well above any realistic single-month count; avoids an
-    // unbounded getFullList across the entire events table.
-    pb.collection('events').getList(1, 200, {
-      filter: filters.join(' && '),
-      fields: 'start_datetime,expand.tags.color',
-      expand: 'tags',
-      '$autoCancel': false,
-    }).then((result: any) => {
-      const items: any[] = result.items
+    let stale = false
+    const first = `${calendarMonth}-01`
+    const last = monthEnd(calendarMonth)
+
+    async function load() {
       const dateColors = new Map<string, string[]>()
-      items.forEach(e => {
-        const date = e.start_datetime.split(' ')[0]
-        const colors: string[] = (e.expand?.tags ?? [])
-          .map((t: any) => t.color)
-          .filter(Boolean)
-        if (!dateColors.has(date)) dateColors.set(date, [])
-        const existing = dateColors.get(date)!
-        // Add unique colors; fall back to empty string (→ default CSS color) if untagged
-        if (colors.length === 0) {
-          if (!existing.includes('')) existing.push('')
-        } else {
-          colors.forEach(c => { if (!existing.includes(c)) existing.push(c) })
-        }
+      const params = new URLSearchParams({
+        start: first > today ? first : today,
+        end: last,
+        pageSize: '100',
       })
-      setEventDates(dateColors)
-    }).catch(() => {})
-  }, [selectedTagsKey])
+      if (selectedTagsKey) params.set('tags', selectedTagsKey)
+      // a few pages at most: a dot only says that a day has something on
+      for (let page = 1; page <= 5 && last >= today; page++) {
+        params.set('page', String(page))
+        const resp = await fetch(`/api/events/expanded?${params}`)
+        if (!resp.ok) return
+        const data: { items: Event[]; totalItems: number; perPage: number } = await resp.json()
+        for (const event of data.items) {
+          const date = siteDate(event.start_datetime)
+          const colors = dateColors.get(date) ?? []
+          dateColors.set(date, colors)
+          // fall back to empty string (→ default CSS color) if untagged
+          const eventColors = event.expand?.tags?.map(t => t.color).filter((c): c is string => !!c) ?? []
+          for (const color of eventColors.length ? eventColors : ['']) {
+            if (!colors.includes(color)) colors.push(color)
+          }
+        }
+        if (page * data.perPage >= data.totalItems) break
+      }
+      if (!stale) setEventDates(dateColors)
+    }
+
+    load().catch(() => {})
+    return () => { stale = true }
+  }, [calendarMonth, selectedTagsKey])
 
   // Fetch sidebar metadata in parallel: tags, tag counts, town counts
   useEffect(() => {
@@ -107,30 +115,13 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
   }, [])
 
   useEffect(() => {
-    const now = new Date()
-    const dow = now.getDay() // 0=Sun … 6=Sat
+    const { friday, sunday } = weekendOf(today)
 
-    const pad = (n: number) => String(n).padStart(2, '0')
-    const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
-    // Find the Friday of the current/upcoming weekend (Fri–Sun)
-    const thisFri = new Date(now)
-    if (dow === 0) {
-      thisFri.setDate(thisFri.getDate() - 2) // Sunday → last Friday
-    } else if (dow === 6) {
-      thisFri.setDate(thisFri.getDate() - 1) // Saturday → yesterday
-    } else {
-      thisFri.setDate(thisFri.getDate() + (5 - dow)) // Mon–Fri → this/next Friday
-    }
-    const thisSun = new Date(thisFri)
-    thisSun.setDate(thisSun.getDate() + 2)
-
-    // Show current weekend picks until Sunday 17:00
-    const showUntil = new Date(thisSun)
-    showUntil.setHours(17, 0, 0, 0)
-    if (now < showUntil) {
+    // Show current weekend picks until Sunday 17:00.
+    // start_date is stored with a midnight time, so the end is the day after.
+    if (today !== sunday || siteTime() < '17:00') {
       pb.collection('picks').getList<PicksRecord>(1, 1, {
-        filter: `hidden = false && start_date >= "${fmt(thisFri)}" && start_date <= "${fmt(thisSun)}"`,
+        filter: `hidden = false && start_date >= "${friday}" && start_date < "${addDays(sunday, 1)}"`,
         sort: 'start_date',
         fields: 'id,title,slug,blurb',
         '$autoCancel': false,
@@ -140,13 +131,8 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
     }
 
     // Peek at next weekend
-    const nextFri = new Date(thisFri)
-    nextFri.setDate(nextFri.getDate() + 7)
-    const nextSun = new Date(nextFri)
-    nextSun.setDate(nextSun.getDate() + 2)
-
     pb.collection('picks').getList<PicksRecord>(1, 1, {
-      filter: `hidden = false && start_date >= "${fmt(nextFri)}" && start_date <= "${fmt(nextSun)}"`,
+      filter: `hidden = false && start_date >= "${addDays(friday, 7)}" && start_date < "${addDays(sunday, 8)}"`,
       sort: 'start_date',
       fields: 'id,slug',
       '$autoCancel': false,
@@ -155,7 +141,9 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
     }).catch(() => {})
   }, [])
 
-  const fetchPage = async (page: number, date: string | null, town: string | null, tagIds: Set<string>): Promise<boolean> => {
+  // Resolves to whether there are more pages, or null if the filters changed meanwhile.
+  const fetchPage = async (page: number, date: string | null, town: string | null, tagIds: Set<string>): Promise<boolean | null> => {
+    const current = generation.current
     const params = new URLSearchParams()
     params.set('page', String(page))
     params.set('pageSize', String(PAGE_SIZE))
@@ -174,19 +162,21 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
     const resp = await fetch(`/api/events/expanded?${params}`)
     if (!resp.ok) throw new Error(`Failed to load events: ${resp.status}`)
     const data: { items: Event[]; totalItems: number; page: number; perPage: number } = await resp.json()
+    if (current !== generation.current) return null
     setEvents(prev => page === 1 ? data.items : [...prev, ...data.items])
     return page * PAGE_SIZE < data.totalItems
   }
 
   // Reset and load page 1 whenever any filter changes
   useEffect(() => {
+    const current = ++generation.current
     pageRef.current = 1
     setLoading(true)
     setError(null)
     fetchPage(1, selectedDate, selectedTown, selectedTags)
-      .then(more => setHasMore(more))
-      .catch(err => setError(err instanceof Error ? err.message : 'Failed to load events'))
-      .finally(() => setLoading(false))
+      .then(more => { if (more !== null) setHasMore(more) })
+      .catch(err => { if (current === generation.current) setError(err instanceof Error ? err.message : 'Failed to load events') })
+      .finally(() => { if (current === generation.current) setLoading(false) })
   }, [selectedDate, selectedTown, selectedTagsKey])
 
   // Realtime SSE subscription — refetch page 1 on any published-events change
@@ -197,7 +187,7 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
       // Refetches page 1 only — users who have scrolled deep will be reset to
       // the first page on the next realtime event. Acceptable for a calendar.
       fetchPage(1, selectedDate, selectedTown, selectedTags)
-        .then(more => { if (active) { pageRef.current = 1; setHasMore(more) } })
+        .then(more => { if (active && more !== null) { pageRef.current = 1; setHasMore(more) } })
         .catch(() => {})
     }, { filter: "status = 'published'" }).catch(console.error)
     return () => {
@@ -206,10 +196,10 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
     }
   }, [selectedDate, selectedTown, selectedTagsKey])
 
-  // Infinite scroll — only when no date/tag filter active
+  // Infinite scroll
   useEffect(() => {
     const sentinel = sentinelRef.current
-    if (!sentinel || !hasMore || selectedDate || selectedTags.size > 0) return
+    if (!sentinel || !hasMore) return
 
     const observer = new IntersectionObserver(async (entries) => {
       if (!entries[0].isIntersecting || loadingMoreRef.current) return
@@ -217,9 +207,11 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
       setLoadingMore(true)
       const nextPage = pageRef.current + 1
       try {
-        const more = await fetchPage(nextPage, null, selectedTown, selectedTags)
-        pageRef.current = nextPage
-        setHasMore(more)
+        const more = await fetchPage(nextPage, selectedDate, selectedTown, selectedTags)
+        if (more !== null) {
+          pageRef.current = nextPage
+          setHasMore(more)
+        }
       } finally {
         loadingMoreRef.current = false
         setLoadingMore(false)
@@ -264,6 +256,9 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
         <div class="sidebar-section-title">Browse by date</div>
         <MiniCalendar
           weekStartsOn={weekStartsOn}
+          month={calendarMonth}
+          onMonthChange={setCalendarMonth}
+          today={today}
           eventDates={eventDates}
           selectedDate={selectedDate ?? undefined}
           onDateSelect={handleDateSelect}
@@ -451,6 +446,10 @@ export function Home({ weekStartsOn, showPicks = false }: Props) { // showPicks 
       )}
       <div class={`mobile-panel ${mobilePanel === 'calendar' ? 'open' : ''}`}>
         <MiniCalendar
+          weekStartsOn={weekStartsOn}
+          month={calendarMonth}
+          onMonthChange={setCalendarMonth}
+          today={today}
           eventDates={eventDates}
           selectedDate={selectedDate ?? undefined}
           onDateSelect={(date) => { handleDateSelect(date); setMobilePanel(null) }}

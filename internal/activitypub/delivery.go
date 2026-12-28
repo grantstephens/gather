@@ -2,6 +2,7 @@ package activitypub
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"github.com/grantstephens/gather/internal/background"
 	"github.com/grantstephens/gather/internal/safehttp"
 )
 
@@ -23,35 +25,36 @@ import (
 // it to reach httptest servers.
 var transport = safehttp.Transport
 
-// DeliverActivity loads the private key from app settings and delivers the activity.
-func DeliverActivity(app core.App, activity Activity, inboxURL string) error {
-	settings, err := app.FindFirstRecordByFilter("settings", "id != ''")
-	if err != nil {
-		return err
-	}
+const deliveryTimeout = 10 * time.Second
 
-	privateKeyPem := settings.GetString("ap_private_key")
-	if privateKeyPem == "" {
-		return fmt.Errorf("no private key configured")
-	}
-
-	privateKey, err := ParsePrivateKey(privateKeyPem)
-	if err != nil {
-		return err
-	}
-
-	return deliverActivityWithKey(privateKey, activity.Actor+"#main-key", activity, inboxURL)
+// statusError is an inbox answering with anything but success.
+type statusError struct {
+	code int
+	body string
 }
 
-// deliverActivityWithKey delivers an activity using the provided key — avoids a DB round-trip
-// when the caller already holds the key (e.g. the delivery queue worker).
-func deliverActivityWithKey(privateKey *rsa.PrivateKey, keyID string, activity Activity, inboxURL string) error {
+func (e *statusError) Error() string {
+	return fmt.Sprintf("delivery failed with status %d: %s", e.code, e.body)
+}
+
+// DeliverActivity loads the private key from app settings and delivers the activity.
+func DeliverActivity(app core.App, activity Activity, inboxURL string) error {
+	privateKey, err := loadPrivateKey(app)
+	if err != nil {
+		return err
+	}
 	body, err := json.Marshal(activity)
 	if err != nil {
 		return err
 	}
+	return post(background.Context(app), privateKey, activity.Actor+"#main-key", body, inboxURL)
+}
 
-	req, err := http.NewRequest("POST", inboxURL, bytes.NewReader(body))
+// post signs body and POSTs it to an inbox. Redirects aren't followed: the
+// signature is for this URL, and Go would turn most of them into a bodiless GET
+// whose 200 looks like a delivery.
+func post(ctx context.Context, privateKey *rsa.PrivateKey, keyID string, body []byte, inboxURL string) error {
+	req, err := http.NewRequestWithContext(ctx, "POST", inboxURL, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -63,16 +66,20 @@ func deliverActivityWithKey(privateKey *rsa.PrivateKey, keyID string, activity A
 		return err
 	}
 
-	client := &http.Client{Timeout: 30 * time.Second, Transport: transport}
+	client := &http.Client{
+		Timeout:       deliveryTimeout,
+		Transport:     transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("delivery failed with status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		reply, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return &statusError{code: resp.StatusCode, body: strings.TrimSpace(string(reply))}
 	}
 
 	return nil
@@ -88,7 +95,7 @@ func signRequest(req *http.Request, privateKey *rsa.PrivateKey, keyID string, bo
 
 	signedString := fmt.Sprintf(
 		"(request-target): post %s\nhost: %s\ndate: %s\ndigest: %s",
-		req.URL.Path,
+		req.URL.RequestURI(),
 		req.URL.Host,
 		date,
 		digest,
@@ -117,7 +124,7 @@ func signGetRequest(privateKey *rsa.PrivateKey, req *http.Request, keyID string)
 
 	signedString := fmt.Sprintf(
 		"(request-target): get %s\nhost: %s\ndate: %s",
-		req.URL.Path,
+		req.URL.RequestURI(),
 		req.URL.Host,
 		date,
 	)

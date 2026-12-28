@@ -1,5 +1,6 @@
 # Development override
-# Usage: docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+# Usage: PB_ADMIN_PASSWORD=adminpassword123 docker-compose -f docker-compose.yml -f docker-compose.dev.yml up
+# (the base file requires the variable; the value below is what gets used)
 
 services:
   gather:
@@ -14,7 +15,6 @@ services:
       # Mount local pb_data for development
       - ./pb_data:/app/pb_data
     environment:
-      - DEV=1
       - PB_ADMIN_EMAIL=admin@example.com
       - PB_ADMIN_PASSWORD=adminpassword123
       - BASE_URL=http://localhost:8090

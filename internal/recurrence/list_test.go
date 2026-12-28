@@ -2,6 +2,7 @@ package recurrence_test
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -79,6 +80,21 @@ func TestListExpandedEventsPages(t *testing.T) {
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+
+	// (page-1)*pageSize must not overflow into a negative offset
+	const huge = math.MaxInt / 2
+	for name, list := range map[string]func() ([]recurrence.ExpandedEvent, int, error){
+		"range": func() ([]recurrence.ExpandedEvent, int, error) {
+			return recurrence.ListExpandedEvents(app, from, from.AddDate(0, 1, 0), "", nil, huge, 3)
+		},
+		"upcoming": func() ([]recurrence.ExpandedEvent, int, error) {
+			return recurrence.ListUpcomingExpanded(app, from, "", nil, huge, 3)
+		},
+	} {
+		if events, _, err := list(); err != nil || len(events) != 0 {
+			t.Errorf("%s, huge page: %d events, %v", name, len(events), err)
+		}
 	}
 }
 

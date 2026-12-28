@@ -3,10 +3,11 @@ import { NewsletterBand } from '../components/NewsletterSignup'
 import { format } from 'date-fns'
 import { tagStyle } from '../lib/color'
 import { route } from 'preact-router'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
 import { hasEnded } from '../lib/lifecycle'
-import { pb, Event as EventType, getImageUrl, canModerate, recurrenceLabel, parseVirtualId, findOccurrence } from '../lib/pocketbase'
+import { renderMarkdown } from '../lib/markdown'
+import { recurrenceLabel } from '../lib/recurrence'
+import { inSiteZone, siteDate } from '../lib/siteTime'
+import { pb, Event as EventType, getImageUrl, canModerate, parseVirtualId, findOccurrence } from '../lib/pocketbase'
 import { SkeletonEventDetailPage } from '../components/Skeleton'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { usePageTitle } from '../lib/title'
@@ -71,6 +72,13 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
 
   useEffect(() => {
     if (!id) return
+    // The component is reused between events: start again, and drop late replies.
+    let stale = false
+    setEvent(null)
+    setError(null)
+    setCancelled(false)
+    setActionLoading(false)
+    setLoading(true)
     async function load() {
       try {
         let result: EventType
@@ -87,14 +95,15 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
           if (records.items.length === 0) throw new Error('Event not found')
           result = records.items[0]
         }
-        setEvent(result)
+        if (!stale) setEvent(result)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Event not found')
+        if (!stale) setError(err instanceof Error ? err.message : 'Event not found')
       } finally {
-        setLoading(false)
+        if (!stale) setLoading(false)
       }
     }
     load()
+    return () => { stale = true }
   }, [id])
 
   // A series' record holds its first date; show the linked or next one instead.
@@ -214,8 +223,9 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
   const shown = occurrence ?? event
   // The date on screen, when it is one date of a series.
   const occurrenceId = occurrence && parseVirtualId(occurrence.id)
-  const startDate = new Date(shown.start_datetime)
-  const endDate = shown.end_datetime ? new Date(shown.end_datetime) : null
+  const startDate = inSiteZone(shown.start_datetime)
+  const endDate = shown.end_datetime ? inSiteZone(shown.end_datetime) : null
+  const endsSameDay = shown.end_datetime ? siteDate(shown.end_datetime) === siteDate(shown.start_datetime) : true
   // Full-height images use width-only thumbs so the image isn't cropped.
   const fullHeightImage = isFullHeight(event.image_display, fullHeightDefault)
   const imageUrl = getImageUrl(event, fullHeightImage ? '800x0' : '800x600')
@@ -247,7 +257,7 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
           <div class="event-meta">
             <time class="event-datetime" dateTime={shown.start_datetime}>
               {format(startDate, 'EEEE, MMMM d, yyyy · h:mm a')}
-              {endDate && ` - ${format(endDate, 'h:mm a')}`}
+              {endDate && ` - ${format(endDate, endsSameDay ? 'h:mm a' : 'EEEE, MMMM d, yyyy · h:mm a')}`}
             </time>
             {event.recurrence_rule && (
               <p class="event-recurrence">
@@ -259,7 +269,7 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
                 {event.expand.tags.map(tag => (
                   <a
                     key={tag.id}
-                    href={`/tag/${tag.name}`}
+                    href={`/tag/${encodeURIComponent(tag.name)}`}
                     class="tag"
                     style={tagStyle(tag.color)}
                     data-umami-event="event-tag-click"
@@ -286,12 +296,12 @@ export function Event({ id, date, fullHeightDefault = false }: Props) {
         {event.description && (
           <section class="event-description">
             <p class="section-label">About</p>
-            <div ref={descriptionRef} dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(event.description) as string) }} />
+            <div ref={descriptionRef} dangerouslySetInnerHTML={{ __html: renderMarkdown(event.description) }} />
           </section>
         )}
 
         <footer class="event-actions">
-          <a href={`/ics/event/${event.id}`} class="btn" data-umami-event="event-ical-download">
+          <a href={`/ics/event/${event.id}`} class="btn" data-umami-event="event-ical-download" data-native>
             Download .ics
           </a>
 

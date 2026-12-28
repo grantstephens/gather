@@ -137,7 +137,7 @@ func ListUpcomingExpanded(app core.App, from time.Time, extra string, params dbx
 		return nil, 0, err
 	}
 	total := len(all)
-	offset := min((page-1)*pageSize, total)
+	offset := min(min(page-1, total)*pageSize, total) // a huge page must not overflow
 	all = all[offset:min(offset+pageSize, total)]
 
 	records := make([]*core.Record, len(all))

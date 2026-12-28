@@ -4,8 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"net/http"
 
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/grantstephens/gather/internal/background"
 )
@@ -42,7 +46,53 @@ func staffRole(auth *core.Record) bool {
 	return role == "admin" || role == "editor"
 }
 
+// pendingDuplicate returns the pending place or tag that a create of record
+// would collide with, or nil.
+func pendingDuplicate(app core.App, record *core.Record) *core.Record {
+	filter := "status = 'pending' && name = {:name}"
+	params := dbx.Params{"name": record.GetString("name")}
+	if record.Collection().Name == "places" {
+		osmID, osmType := record.GetInt("osm_id"), record.GetString("osm_type")
+		if osmID == 0 || osmType == "" {
+			return nil
+		}
+		filter = "status = 'pending' && osm_id = {:id} && osm_type = {:type}"
+		params = dbx.Params{"id": osmID, "type": osmType}
+	}
+	existing, err := app.FindFirstRecordByFilter(record.Collection(), filter, params)
+	if err != nil {
+		return nil
+	}
+	return existing
+}
+
+// reusePending answers a guest's or member's create with the matching pending
+// row: they can't look it up, and creating it again would fail as not unique.
+func reusePending(e *core.RecordRequestEvent) error {
+	if !isStaff(e) {
+		if existing := pendingDuplicate(e.App, e.Record); existing != nil {
+			if err := apis.EnrichRecord(e.RequestEvent, existing); err != nil {
+				return err
+			}
+			return e.JSON(http.StatusOK, existing)
+		}
+	}
+	return e.Next()
+}
+
+// markPublished records the first time an event is saved as published
+func markPublished(e *core.RecordEvent) error {
+	if e.Record.GetString("status") == "published" && e.Record.GetDateTime("published_at").IsZero() {
+		e.Record.Set("published_at", types.NowDateTime())
+	}
+	return e.Next()
+}
+
 func RegisterModerationHooks(app core.App) {
+	app.OnRecordCreate("events").BindFunc(markPublished)
+	app.OnRecordUpdate("events").BindFunc(markPublished)
+	app.OnRecordCreateRequest("places", "tags").BindFunc(reusePending)
+
 	// Backfill colors for any existing tags that have none (non-blocking)
 	app.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		background.Go(e.App, func() {
@@ -95,10 +145,9 @@ func RegisterModerationHooks(app core.App) {
 		return e.Next()
 	})
 
-	// Auto-approve place and tags when an admin/editor creates or updates an event
-	approveEventDeps := func(e *core.RecordRequestEvent, force bool) {
-		isPrivileged := e.HasSuperuserAuth() || (e.Auth != nil && e.Auth.GetString("role") == "admin")
-		if !isPrivileged && !force {
+	// Publishing an event approves the pending place and tags it uses
+	approveEventDeps := func(e *core.RecordRequestEvent) {
+		if e.Record.GetString("status") != "published" {
 			return
 		}
 		if placeId := e.Record.GetString("place"); placeId != "" {
@@ -135,7 +184,6 @@ func RegisterModerationHooks(app core.App) {
 		// With moderation off, everyone else's submissions go live, and the
 		// places and tags they bring are approved with them.
 		moderated := settingFlag(app, "moderation_enabled", true)
-		approveEventDeps(e, !staff && !moderated)
 
 		if !staff {
 			status := e.Record.GetString("status")
@@ -147,11 +195,16 @@ func RegisterModerationHooks(app core.App) {
 				e.Record.Set("status", "pending")
 			}
 		}
+		if staff || !moderated {
+			approveEventDeps(e)
+		}
 		return e.Next()
 	})
 
 	app.OnRecordUpdateRequest("events").BindFunc(func(e *core.RecordRequestEvent) error {
-		approveEventDeps(e, false)
+		if isStaff(e) {
+			approveEventDeps(e)
+		}
 		// Regular users cannot publish or cancel, reassign an event or move its URL.
 		if !isStaff(e) {
 			status := e.Record.GetString("status")

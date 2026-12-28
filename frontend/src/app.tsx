@@ -1,7 +1,9 @@
 import { useState, useEffect, useRef, Suspense } from 'preact/compat'
 import Router from 'preact-router'
 import { lazy } from 'preact/compat'
-import { pb, User, Settings, PageRecord } from './lib/pocketbase'
+import { ClientResponseError } from 'pocketbase'
+import { pb, User, Settings, PageRecord, getCurrentUser } from './lib/pocketbase'
+import { setSiteZone } from './lib/siteTime'
 import { getTheme, toggleTheme } from './lib/theme'
 import { setInstanceName } from './lib/title'
 import { SearchBar } from './components/SearchBar'
@@ -35,7 +37,7 @@ const NewsletterUnsubscribe = lazy(() => import('./pages/Newsletter').then(m => 
 const NotFound = lazy(() => import('./pages/NotFound').then(m => ({ default: m.NotFound })))
 
 export function App() {
-  const [user, setUser] = useState<User | null>(pb.authStore.model as User | null)
+  const [user, setUser] = useState<User | null>(getCurrentUser())
   const [theme, setThemeState] = useState(getTheme())
   const [settings, setSettings] = useState<Settings | null>(null)
   const [settingsLoaded, setSettingsLoaded] = useState(false)
@@ -76,19 +78,33 @@ export function App() {
 
   useEffect(() => {
     return pb.authStore.onChange(() => {
-      setUser(pb.authStore.model as User | null)
+      setUser(getCurrentUser())
+    })
+  }, [])
+
+  // Drop a login that has expired or been revoked, and pick up role changes.
+  useEffect(() => {
+    if (!pb.authStore.token) return
+    if (!pb.authStore.isValid) {
+      pb.authStore.clear()
+      return
+    }
+    pb.collection('users').authRefresh().catch(err => {
+      // not when the server is merely unreachable
+      if (err instanceof ClientResponseError && [401, 403, 404].includes(err.status)) pb.authStore.clear()
     })
   }, [])
 
   useEffect(() => {
     // Defer settings + pages fetches so they don't block the initial render.
-    // Both run in parallel; the UI renders immediately with defaults and updates
-    // once the data arrives.
+    // Both run in parallel; the header and footer render immediately with
+    // defaults. Pages wait, since they need the site's time zone.
     const timer = setTimeout(() => {
       Promise.all([
         pb.collection('settings').getFirstListItem<Settings>('').catch(() => null),
         pb.collection('pages').getFullList<PageRecord>({ sort: 'sort_order,title' }).catch(() => [] as PageRecord[]),
       ]).then(([record, pageRecords]) => {
+        setSiteZone(record?.time_zone)
         setSettingsLoaded(true)
         if (record) {
           setSettings(record)
@@ -226,8 +242,8 @@ export function App() {
       <div class="app">
       <main>
         <Suspense fallback={<div class="page-loading" aria-label="Loading..." />}>
-          <Router>
-            <Home path="/" weekStartsOn={settings?.week_start || 'sunday'} showPicks={settingsLoaded && !picksHidden} />
+          {!settingsLoaded ? <div class="page-loading" aria-label="Loading..." /> : <Router>
+            <Home path="/" weekStartsOn={settings?.week_start || 'sunday'} showPicks={!picksHidden} />
             <Event path="/event/:id" fullHeightDefault={settings?.full_height_images_enabled ?? false} />
             <Submit path="/submit" fullHeightDefault={settings?.full_height_images_enabled ?? false} anonymousEnabled={settings?.anonymous_submissions_enabled ?? true} moderationEnabled={settings?.moderation_enabled ?? true} />
             <Tag path="/tag/:name" />
@@ -243,7 +259,7 @@ export function App() {
             <NewsletterUnsubscribe path="/newsletter/unsubscribe" />
             <NotFound default />
             <Page path="/:slug" />
-          </Router>
+          </Router>}
         </Suspense>
       </main>
       <footer class={`app-footer${footerVisible ? '' : ' app-footer--hidden'}`}>

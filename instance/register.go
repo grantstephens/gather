@@ -20,6 +20,7 @@ import (
 	dbx "github.com/pocketbase/dbx"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/hook"
 
 	"github.com/grantstephens/gather/internal/access"
 	"github.com/grantstephens/gather/internal/activitypub"
@@ -35,6 +36,9 @@ import (
 	"github.com/grantstephens/gather/internal/tz"
 	_ "github.com/grantstephens/gather/migrations"
 )
+
+// shutdownWait fits inside the 10 seconds Docker gives a container to stop.
+const shutdownWait = 8 * time.Second
 
 const defaultFavicon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#6366f1"/><rect x="6" y="4" width="20" height="24" rx="3" fill="#fff"/><rect x="10" y="3" width="2" height="4" rx="1" fill="#6366f1"/><rect x="20" y="3" width="2" height="4" rx="1" fill="#6366f1"/><line x1="6" y1="12" x2="26" y2="12" stroke="#e0e0e0" stroke-width="1"/><circle cx="12" cy="17" r="1.5" fill="#6366f1"/><circle cx="16" cy="17" r="1.5" fill="#6366f1"/><circle cx="20" cy="17" r="1.5" fill="#6366f1"/><circle cx="12" cy="22" r="1.5" fill="#6366f1"/><circle cx="16" cy="22" r="1.5" fill="#6366f1"/></svg>`
 
@@ -64,6 +68,20 @@ func init() {
 func Register(app core.App, cfg Config) {
 	tz.Set(app, cfg.Location)
 
+	// Stop cron and let background work finish before the databases close. The
+	// priority puts this after the HTTP server's own shutdown.
+	app.OnTerminate().Bind(&hook.Handler[*core.TerminateEvent]{
+		Priority: 999,
+		Func: func(e *core.TerminateEvent) error {
+			e.App.Cron().Stop()
+			background.Cancel(e.App)
+			if !background.WaitTimeout(e.App, shutdownWait) {
+				log.Println("Warning: background work still running at shutdown")
+			}
+			return e.Next()
+		},
+	})
+
 	app.OnServe().BindFunc(func(se *core.ServeEvent) error {
 		// Enable daily backups by default if not already configured
 		if se.App.Settings().Backups.Cron == "" {
@@ -78,19 +96,25 @@ func Register(app core.App, cfg Config) {
 		appSettings := se.App.Settings()
 		appSettings.RateLimits.Enabled = true
 		appSettings.RateLimits.Rules = []core.RateLimitRule{
+			// Everyone: a free account must not lift the limit on guessing passwords
+			{Label: "*:auth", MaxRequests: 10, Duration: 60},
+			// ActivityPub inboxes: every POST makes us fetch a URL the sender chose
+			{Label: "POST /ap/", MaxRequests: 60, Duration: 60},
 			// Guests: tight limits to prevent brute force / spam
-			{Label: "*:auth", MaxRequests: 10, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
 			{Label: "*:create", MaxRequests: 20, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
 			{Label: "/api/search", MaxRequests: 60, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
+			{Label: "/api/events/expanded", MaxRequests: 120, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
 			// trailing-slash prefix matches /feed/tag/<name> and /ics/tag/<name>
 			{Label: "/feed/tag/", MaxRequests: 30, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
 			{Label: "/ics/tag/", MaxRequests: 30, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
 			// newsletter signup: stops bots using us to mail confirmation emails to strangers
 			{Label: "/api/newsletter/subscribe", MaxRequests: 5, Duration: 60, Audience: core.RateLimitRuleAudienceGuest},
+			// Registration is open, so creating stays limited for members too.
+			// Superusers have no limits.
+			{Label: "*:create", MaxRequests: 60, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
 			// Authenticated users: very high limits — effectively no restriction
-			{Label: "*:auth", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
-			{Label: "*:create", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
 			{Label: "/api/search", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
+			{Label: "/api/events/expanded", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
 			{Label: "/feed/tag/", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
 			{Label: "/ics/tag/", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
 			{Label: "/api/newsletter/subscribe", MaxRequests: 1000, Duration: 60, Audience: core.RateLimitRuleAudienceAuth},
@@ -117,22 +141,14 @@ func Register(app core.App, cfg Config) {
 		// Build initial CSP from custom_head setting
 		var cachedCSP atomic.Value
 		if s, err := se.App.FindFirstRecordByFilter("settings", ""); err == nil {
-			origins := seo.ExtractExternalOrigins(s.GetString("custom_head"))
-			if o := seo.OriginFromURL(s.GetString("umami_src")); o != "" {
-				origins = append(origins, o)
-			}
-			cachedCSP.Store(seo.BuildCSP(origins))
+			cachedCSP.Store(seo.SiteCSP(s))
 		} else {
 			cachedCSP.Store(seo.BuildCSP(nil))
 		}
 
 		// Refresh CSP whenever settings are updated
 		se.App.OnRecordAfterUpdateSuccess("settings").BindFunc(func(e *core.RecordEvent) error {
-			origins := seo.ExtractExternalOrigins(e.Record.GetString("custom_head"))
-			if o := seo.OriginFromURL(e.Record.GetString("umami_src")); o != "" {
-				origins = append(origins, o)
-			}
-			cachedCSP.Store(seo.BuildCSP(origins))
+			cachedCSP.Store(seo.SiteCSP(e.Record))
 			return e.Next()
 		})
 
@@ -178,7 +194,9 @@ func Register(app core.App, cfg Config) {
 			// tell crawlers not to index them (belt-and-suspenders alongside robots.txt)
 			if strings.HasPrefix(path, "/feed") || strings.HasPrefix(path, "/ics") ||
 				strings.HasPrefix(path, "/federation") || strings.HasPrefix(path, "/embed") ||
-				strings.HasPrefix(path, "/_/") || strings.HasPrefix(path, "/api/") {
+				strings.HasPrefix(path, "/_/") ||
+				// uploaded images are used in share previews and structured data
+				(strings.HasPrefix(path, "/api/") && !strings.HasPrefix(path, "/api/files/")) {
 				h.Set("X-Robots-Tag", "noindex, nofollow")
 			}
 
@@ -274,8 +292,7 @@ func Register(app core.App, cfg Config) {
 			if err != nil {
 				return re.NotFoundError("Tag not found", err)
 			}
-			filter := "tags.id ?= '" + tag.Id + "'"
-			data, err := rss.GenerateFeed(se.App, baseURL, filter)
+			data, err := rss.GenerateTagFeed(se.App, baseURL, tag)
 			if err != nil {
 				return re.InternalServerError("Failed to generate feed", err)
 			}
@@ -363,7 +380,8 @@ func Register(app core.App, cfg Config) {
 				}
 				description = settings.GetString("instance_description")
 			}
-			content := seo.BuildLLMsTxt(baseURL, instanceName, description)
+			_, aboutErr := se.App.FindFirstRecordByFilter("pages", "slug = 'about'")
+			content := seo.BuildLLMsTxt(baseURL, instanceName, description, aboutErr == nil, !seo.PicksHidden(se.App))
 			re.Response.Header().Set("Cache-Control", "public, max-age=3600, stale-while-revalidate=300, stale-if-error=86400")
 			re.Response.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			return re.String(200, content)
@@ -441,26 +459,21 @@ func Register(app core.App, cfg Config) {
 			return re.Blob(200, "application/activity+json", data)
 		})
 
-		// ActivityPub followers collection
+		// ActivityPub followers collection: a count, not who they are
 		se.Router.GET("/ap/actor/followers", func(re *core.RequestEvent) error {
-			followers, err := se.App.FindRecordsByFilter("ap_followers", "", "", 0, 0)
+			total, err := se.App.CountRecords("ap_followers")
 			if err != nil {
 				return re.InternalServerError("Failed to get followers", err)
 			}
-			data, _ := json.Marshal(map[string]any{
-				"@context":   "https://www.w3.org/ns/activitystreams",
-				"type":       "OrderedCollection",
-				"id":         baseURL + "/ap/actor/followers",
-				"totalItems": len(followers),
-				"orderedItems": func() []string {
-					ids := make([]string, 0, len(followers))
-					for _, f := range followers {
-						ids = append(ids, f.GetString("actor_url"))
-					}
-					return ids
-				}(),
+			data, err := json.Marshal(activitypub.OrderedCollection{
+				Context:    "https://www.w3.org/ns/activitystreams",
+				Type:       "OrderedCollection",
+				ID:         baseURL + "/ap/actor/followers",
+				TotalItems: int(total),
 			})
-			re.Response.Header().Set("Content-Type", "application/activity+json")
+			if err != nil {
+				return re.InternalServerError("Failed to serialize followers", err)
+			}
 			re.Response.Header().Set("Cache-Control", "public, max-age=60, stale-if-error=3600")
 			return re.Blob(200, "application/activity+json", data)
 		})
@@ -492,6 +505,20 @@ func Register(app core.App, cfg Config) {
 				return re.InternalServerError("relay inbox", err)
 			}
 			return re.NoContent(202)
+		})
+		for _, which := range []string{"followers", "outbox"} {
+			se.Router.GET("/ap/relay/"+which, func(re *core.RequestEvent) error {
+				data, err := activitypub.RelayCollection(se.App, baseURL, which)
+				if err != nil {
+					return re.InternalServerError("Failed to get collection", err)
+				}
+				re.Response.Header().Set("Cache-Control", "public, max-age=60, stale-if-error=3600")
+				return re.Blob(200, "application/activity+json", data)
+			})
+		}
+		// Anything else under /ap/ doesn't exist, rather than being the web app
+		se.Router.GET("/ap/{path...}", func(re *core.RequestEvent) error {
+			return re.NotFoundError("", nil)
 		})
 		// Place and town actors (Groups), created on first request
 		se.Router.GET("/ap/actor/{kind}/{ref}", func(re *core.RequestEvent) error {
@@ -684,6 +711,7 @@ func Register(app core.App, cfg Config) {
 			for _, e := range events {
 				ev := map[string]any{
 					"id":             e.Id,
+					"collectionId":   e.Collection().Id, // the client needs it to build image URLs
 					"slug":           e.GetString("slug"),
 					"title":          e.GetString("title"),
 					"description":    e.GetString("description"),
@@ -804,6 +832,7 @@ func Register(app core.App, cfg Config) {
 				}
 			}
 
+			rangeStart, rangeEnd = recurrence.ClampRange(now, rangeStart, rangeEnd)
 			events, total, err := recurrence.ListExpandedEvents(se.App, rangeStart, rangeEnd, town, tagIDs, page, pageSize)
 			if err != nil {
 				return re.InternalServerError("Failed to list events", err)
@@ -888,23 +917,12 @@ func Register(app core.App, cfg Config) {
 			}
 
 			originalStart := record.GetDateTime("start_datetime").Time().In(cfg.Location)
-			// Search the whole local day: a wall-clock time that falls in a DST gap
-			// isn't at the same hour on that date, so it can't be rebuilt directly.
-			dayStart := time.Date(occDate.Year(), occDate.Month(), occDate.Day(), 0, 0, 0, 0, cfg.Location)
-
-			rule := record.GetString("recurrence_rule")
-			exceptions := record.GetString("recurrence_exceptions")
-
-			occurrences, err := recurrence.Expand(rule, originalStart, dayStart, dayStart.AddDate(0, 0, 1), cfg.Location)
-			if err != nil || len(occurrences) == 0 {
-				return re.NotFoundError("Occurrence not found", nil)
+			occStart, err := recurrence.OnDate(record.GetString("recurrence_rule"),
+				record.GetString("recurrence_exceptions"), originalStart, occDate, cfg.Location)
+			if err != nil {
+				return re.NotFoundError(err.Error(), nil)
 			}
 
-			if len(recurrence.FilterExceptions(occurrences, exceptions)) == 0 {
-				return re.NotFoundError("This occurrence has been cancelled", nil)
-			}
-
-			occStart := occurrences[0]
 			originalEnd := record.GetDateTime("end_datetime").Time()
 			ve := recurrence.BuildVirtualEvent(baseID, originalStart, originalEnd, occStart)
 			return re.JSON(200, recurrence.RecordToExpandedPublic(se.App, record, ve.ID, &ve))
@@ -1049,6 +1067,7 @@ func Register(app core.App, cfg Config) {
 		hooks.RegisterImageConversionHooks(se.App)
 		hooks.RegisterModerationHooks(se.App)
 		hooks.RegisterPrivacyHooks(se.App)
+		hooks.RegisterTimeZoneHooks(se.App)
 		hooks.RegisterEventHooks(se.App, baseURL)
 		hooks.RegisterTextHooks(se.App) // before slugs, so slugs come from decoded titles
 		hooks.RegisterSlugHooks(se.App)

@@ -1,100 +1,54 @@
-import { useState, useEffect } from 'preact/hooks'
-import { buildRecurrenceRule } from '../lib/pocketbase'
+import { useState, useEffect, useRef } from 'preact/hooks'
+import {
+  NO_REPEAT, buildRule, followStartDate, monthlyLabel, parseRule, recurrenceLabel, weekdayOfMonth,
+  type Freq, type RuleForm,
+} from '../lib/recurrence'
 import './RecurrencePicker.css'
 
 interface Props {
   value: string
   onChange: (rule: string) => void
+  /** YYYY-MM-DD */
   startDate?: string
 }
 
-type Freq = '' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY'
-type MonthlyMode = 'date' | 'weekday'
-type EndMode = 'never' | 'until' | 'count'
-
-function getWeekdayInfo(dateStr: string): { day: string; pos: number; label: string } | null {
-  if (!dateStr) return null
-  const d = new Date(dateStr.replace(' ', 'T'))
-  if (isNaN(d.getTime())) return null
-
-  const days = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']
-  const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-  const day = days[d.getDay()]
-  const dayName = dayNames[d.getDay()]
-  const pos = Math.ceil(d.getDate() / 7)
-  const ordinals = ['', '1st', '2nd', '3rd', '4th', '5th']
-
-  return { day, pos, label: `${ordinals[pos]} ${dayName}` }
-}
-
-function parseExistingRule(rule: string): {
-  freq: Freq; interval: number; monthlyMode: MonthlyMode;
-  byDay: string; bySetPos: number; endMode: EndMode;
-  until: string; count: number
-} {
-  const defaults = {
-    freq: '' as Freq, interval: 1, monthlyMode: 'date' as MonthlyMode,
-    byDay: '', bySetPos: 0, endMode: 'never' as EndMode, until: '', count: 4,
-  }
-  if (!rule) return defaults
-
-  const parts: Record<string, string> = {}
-  rule.split(';').forEach(p => {
-    const [k, v] = p.split('=')
-    if (k && v) parts[k.toUpperCase()] = v
-  })
-
-  const result = { ...defaults }
-  result.freq = (parts.FREQ || '') as Freq
-  if (parts.INTERVAL) result.interval = parseInt(parts.INTERVAL) || 1
-  if (parts.BYDAY) { result.byDay = parts.BYDAY; result.monthlyMode = 'weekday' }
-  if (parts.BYSETPOS) result.bySetPos = parseInt(parts.BYSETPOS) || 0
-  if (parts.UNTIL) {
-    result.endMode = 'until'
-    const u = parts.UNTIL.replace(/Z$/, '')
-    if (u.length >= 8) result.until = `${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6, 8)}`
-  }
-  if (parts.COUNT) { result.endMode = 'count'; result.count = parseInt(parts.COUNT) || 4 }
-
-  return result
-}
-
+// The rule is only rewritten when the user changes something, so opening an
+// event never alters its series.
 export function RecurrencePicker({ value, onChange, startDate }: Props) {
-  const parsed = parseExistingRule(value)
-  const [freq, setFreq] = useState<Freq>(parsed.freq)
-  const [interval, setInterval] = useState(parsed.interval)
-  const [monthlyMode, setMonthlyMode] = useState<MonthlyMode>(parsed.monthlyMode)
-  const [endMode, setEndMode] = useState<EndMode>(parsed.endMode)
-  const [until, setUntil] = useState(parsed.until)
-  const [count, setCount] = useState(parsed.count)
-
-  const weekdayInfo = startDate ? getWeekdayInfo(startDate) : null
+  // null: a rule the picker can't express, shown as it is until replaced
+  const parsed = parseRule(value)
+  const form = parsed ?? NO_REPEAT
+  // "Until" is selected before there is a date to put in the rule
+  const [untilChosen, setUntilChosen] = useState(false)
+  const lastStart = useRef(startDate ?? '')
 
   useEffect(() => {
-    if (!freq) { if (value) onChange(''); return }
+    if (!startDate) return
+    const previous = lastStart.current
+    lastStart.current = startDate
+    if (!previous || previous === startDate) return
+    const next = followStartDate(value, previous, startDate)
+    if (next !== value) onChange(next)
+  }, [startDate])
 
-    const opts: Parameters<typeof buildRecurrenceRule>[0] = { freq }
-
-    if (freq === 'WEEKLY' && interval === 2) opts.interval = 2
-
-    if (freq === 'MONTHLY' && monthlyMode === 'weekday' && weekdayInfo) {
-      opts.byDay = weekdayInfo.day
-      opts.bySetPos = weekdayInfo.pos
-    }
-
-    if (endMode === 'until' && until) opts.until = until
-    else if (endMode === 'count' && count > 0) opts.count = count
-
-    const rule = buildRecurrenceRule(opts)
-    if (rule !== value) onChange(rule)
-  }, [freq, interval, monthlyMode, endMode, until, count, startDate])
+  const update = (change: Partial<RuleForm>) => onChange(buildRule({ ...form, ...change }))
 
   const handleFreqChange = (val: string) => {
-    if (val === 'FORTNIGHTLY') { setFreq('WEEKLY'); setInterval(2) }
-    else { setFreq(val as Freq); setInterval(1) }
+    if (val === 'CUSTOM') return
+    if (val === 'FORTNIGHTLY') update({ freq: 'WEEKLY', interval: 2, monthly: null })
+    else update({ freq: val as Freq, interval: 1, monthly: null })
   }
 
-  const currentFreqValue = freq === 'WEEKLY' && interval === 2 ? 'FORTNIGHTLY' : freq
+  const handleEndChange = (mode: 'never' | 'until' | 'count') => {
+    setUntilChosen(mode === 'until')
+    update({ until: '', count: mode === 'count' ? 4 : 0 })
+  }
+
+  const currentFreqValue = !parsed
+    ? 'CUSTOM'
+    : form.freq === 'WEEKLY' && form.interval === 2 ? 'FORTNIGHTLY' : form.freq
+  const endMode = form.until || untilChosen ? 'until' : form.count ? 'count' : 'never'
+  const weekday = form.monthly ?? (startDate ? weekdayOfMonth(startDate) : null)
 
   return (
     <div class="recurrence-picker">
@@ -103,6 +57,7 @@ export function RecurrencePicker({ value, onChange, startDate }: Props) {
         onChange={(e) => handleFreqChange((e.target as HTMLSelectElement).value)}
         class="recurrence-freq"
       >
+        {!parsed && <option value="CUSTOM">{recurrenceLabel(value)} (custom, kept as it is)</option>}
         <option value="">Does not repeat</option>
         <option value="DAILY">Daily</option>
         <option value="WEEKLY">Weekly</option>
@@ -111,40 +66,40 @@ export function RecurrencePicker({ value, onChange, startDate }: Props) {
         <option value="YEARLY">Yearly</option>
       </select>
 
-      {freq === 'MONTHLY' && weekdayInfo && (
+      {form.freq === 'MONTHLY' && weekday && (
         <div class="recurrence-monthly-mode">
           <label>
-            <input type="radio" name="monthlyMode" checked={monthlyMode === 'date'} onChange={() => setMonthlyMode('date')} />
+            <input type="radio" name="monthlyMode" checked={!form.monthly} onChange={() => update({ monthly: null })} />
             Same date each month
           </label>
           <label>
-            <input type="radio" name="monthlyMode" checked={monthlyMode === 'weekday'} onChange={() => setMonthlyMode('weekday')} />
-            {weekdayInfo.label} each month
+            <input type="radio" name="monthlyMode" checked={!!form.monthly} onChange={() => update({ monthly: weekday })} />
+            {monthlyLabel(weekday)} each month
           </label>
         </div>
       )}
 
-      {freq && (
+      {form.freq && (
         <div class="recurrence-end">
           <span class="recurrence-end-label">Ends</span>
           <div class="recurrence-end-options">
             <label>
-              <input type="radio" name="endMode" checked={endMode === 'never'} onChange={() => setEndMode('never')} />
+              <input type="radio" name="endMode" checked={endMode === 'never'} onChange={() => handleEndChange('never')} />
               Never
             </label>
             <label>
-              <input type="radio" name="endMode" checked={endMode === 'until'} onChange={() => setEndMode('until')} />
+              <input type="radio" name="endMode" checked={endMode === 'until'} onChange={() => handleEndChange('until')} />
               Until
               {endMode === 'until' && (
-                <input type="date" value={until} onInput={(e) => setUntil((e.target as HTMLInputElement).value)} class="recurrence-until-date" />
+                <input type="date" value={form.until} onInput={(e) => update({ until: (e.target as HTMLInputElement).value, count: 0 })} class="recurrence-until-date" />
               )}
             </label>
             <label>
-              <input type="radio" name="endMode" checked={endMode === 'count'} onChange={() => setEndMode('count')} />
+              <input type="radio" name="endMode" checked={endMode === 'count'} onChange={() => handleEndChange('count')} />
               After
               {endMode === 'count' && (
                 <>
-                  <input type="number" min="1" max="365" value={count} onInput={(e) => setCount(parseInt((e.target as HTMLInputElement).value) || 1)} class="recurrence-count-input" />
+                  <input type="number" min="1" max="365" value={form.count} onInput={(e) => update({ count: parseInt((e.target as HTMLInputElement).value) || 1 })} class="recurrence-count-input" />
                   occurrences
                 </>
               )}

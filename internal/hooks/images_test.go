@@ -8,6 +8,7 @@ import (
 	"image/color/palette"
 	"image/gif"
 	"image/png"
+	"io"
 	"strings"
 	"testing"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 
 	"github.com/grantstephens/gather/internal/hooks"
+	"github.com/grantstephens/gather/internal/images"
 	"github.com/grantstephens/gather/internal/testutil"
 )
 
@@ -140,5 +142,66 @@ func TestEventImageGetsWebPCardThumbnails(t *testing.T) {
 		if ok, err := fsys.Exists(path); err != nil || !ok {
 			t.Errorf("no %s WebP thumbnail: %v", size, err)
 		}
+	}
+}
+
+func TestImageNamedSVGIsRefusedWithoutLosingTheEvent(t *testing.T) {
+	app, err := testutil.NewApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	hooks.RegisterImageConversionHooks(app)
+
+	event := saveEvent(t, app, "published")
+	event.Set("image", upload(t, "logo.svg", pngHeader(t, 1, 1)))
+	if err := app.Save(event); err == nil || !strings.Contains(err.Error(), "SVG") {
+		t.Errorf("save: %v", err)
+	}
+	if _, err := app.FindRecordById("events", event.Id); err != nil {
+		t.Errorf("the event is gone: %v", err)
+	}
+}
+
+func TestUploadedWebPLosesItsMetadata(t *testing.T) {
+	app, err := testutil.NewApp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Cleanup()
+	hooks.RegisterImageConversionHooks(app)
+
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	data, _, err := images.ConvertToWebP(&pic, "a.png", 85, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(data, "EXIF\x04\x00\x00\x00GPS!"...)
+	binary.LittleEndian.PutUint32(data[4:], uint32(len(data)-8))
+
+	event := saveEvent(t, app, "published")
+	event.Set("image", upload(t, "photo.webp", data))
+	if err := app.Save(event); err != nil {
+		t.Fatal(err)
+	}
+	fs, err := app.NewFilesystem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fs.Close()
+	r, err := fs.GetReader(event.BaseFilesPath() + "/" + event.GetString("image"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	stored, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(stored, []byte("GPS!")) || !images.IsWebP(stored) {
+		t.Errorf("stored file: %q", stored)
 	}
 }

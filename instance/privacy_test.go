@@ -80,7 +80,7 @@ func TestSubmitterEmailIsDeletedAfterModeration(t *testing.T) {
 	}{
 		{"approved", true, "published", false, ""},
 		{"rejected", true, "cancelled", false, ""},
-		{"approval email fails", true, "published", true, submitter},
+		{"approval email fails", true, "published", true, ""},
 		{"still pending", true, "", false, submitter},
 		{"unmoderated submission", false, "", false, ""},
 	} {
@@ -156,9 +156,10 @@ func TestSubmitterEmailOnlyReachesStaff(t *testing.T) {
 	// The submit page posts a multipart form.
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
+	soon := time.Now().AddDate(0, 1, 0) // the listing only reaches two years ahead
 	for k, v := range map[string]string{
 		"title": "Coffee morning", "status": "pending",
-		"start_datetime": "2099-01-05 10:00:00.000Z", "author_email": submitter,
+		"start_datetime": soon.Format("2006-01-02") + " 10:00:00.000Z", "author_email": submitter,
 	} {
 		if err := w.WriteField(k, v); err != nil {
 			t.Fatal(err)
@@ -236,7 +237,7 @@ func TestSubmitterEmailOnlyReachesStaff(t *testing.T) {
 		{"/api/collections/events/records", "Coffee morning"},
 		{"/api/collections/events/records/" + event.Id, "Coffee morning"},
 		{"/api/collections/picks/records?expand=events", "Coffee morning"},
-		{"/api/events/expanded?start=2099-01-01&end=2099-01-31", "Coffee morning"},
+		{"/api/events/expanded?start=" + soon.Format("2006-01-02") + "&end=" + soon.Format("2006-01-02"), "Coffee morning"},
 		{"/api/events/expanded/" + event.Id, "Coffee morning"},
 		{"/api/events/upcoming?event=" + event.Id, "Coffee morning"},
 		{"/api/search?q=coffee", "Coffee morning"},

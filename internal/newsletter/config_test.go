@@ -23,6 +23,9 @@ func setNewsletterSettings(t testing.TB, app *tests.TestApp, toggle bool, fields
 		rec.Set("weekend_picks_enabled", true)
 	}
 	rec.Set("newsletter_enabled", toggle)
+	if rec.GetString("newsletter_send_time") == "" {
+		rec.Set("newsletter_send_time", "09:00") // required to enable
+	}
 	for k, v := range fields {
 		rec.Set(k, v)
 	}

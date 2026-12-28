@@ -52,7 +52,7 @@ func BuildAICatalog(baseURL, instanceName string) AICatalog {
 				DisplayName: instanceName + " RSS Feed",
 				Type:        "application/rss+xml",
 				URL:         baseURL + "/feed.rss",
-				Description: "RSS feed of all upcoming published community events on " + instanceName + ".",
+				Description: "RSS feed of up to 50 published community events on " + instanceName + ", current and upcoming ones first.",
 				RepresentativeQueries: []string{
 					"what events are happening in " + instanceName,
 					"subscribe to a feed of upcoming community events",
@@ -65,7 +65,7 @@ func BuildAICatalog(baseURL, instanceName string) AICatalog {
 				DisplayName: instanceName + " iCal Feed",
 				Type:        "text/calendar",
 				URL:         baseURL + "/feed.ics",
-				Description: "iCalendar feed of all upcoming published community events on " + instanceName + ", for subscribing in any calendar app.",
+				Description: "iCalendar feed of up to 1000 published community events on " + instanceName + ", current and upcoming ones first, for subscribing in any calendar app.",
 				RepresentativeQueries: []string{
 					"add these community events to my calendar",
 					"subscribe to an events calendar feed",
@@ -136,9 +136,16 @@ func hostFromBaseURL(baseURL string) string {
 
 // BuildLLMsTxt returns an llms.txt file (https://llmstxt.org/) pointing AI
 // agents already browsing the site at its most useful entry points and feeds.
-func BuildLLMsTxt(baseURL, instanceName, description string) string {
+func BuildLLMsTxt(baseURL, instanceName, description string, about, picks bool) string {
 	if description == "" {
 		description = "A community events calendar."
+	}
+	aboutLink, picksLink := "", ""
+	if about {
+		aboutLink = fmt.Sprintf("- [About](%s/about): What %s is and how it works.\n", baseURL, instanceName)
+	}
+	if picks {
+		picksLink = fmt.Sprintf("- [Editor's Picks](%s/picks): Curated highlights of upcoming events.\n", baseURL)
 	}
 	return fmt.Sprintf(`# %s
 
@@ -147,20 +154,18 @@ func BuildLLMsTxt(baseURL, instanceName, description string) string {
 ## Product
 
 - [Homepage](%s/): Browse upcoming events, filterable by date, town, and category tag.
-- [About](%s/about): What %s is and how it works.
-- [Submit an Event](%s/submit): Add a community event to the calendar.
+%s- [Submit an Event](%s/submit): Add a community event to the calendar.
 
 ## Data & Feeds
 
 - [Search API](%s/api/search): Full-text search across events, places, and tags.
 - [Events Listing API](%s/api/events/expanded): Paginated, recurrence-expanded event listings filterable by date range and town.
 - [Places Nearby API](%s/api/places/nearby): Find approved event venues near a latitude/longitude.
-- [RSS Feed](%s/feed.rss): All upcoming published events.
-- [iCal Feed](%s/feed.ics): Subscribe to all upcoming events in any calendar app.
+- [RSS Feed](%s/feed.rss): Up to 50 published events, current and upcoming first.
+- [iCal Feed](%s/feed.ics): Up to 1000 published events, current and upcoming first, for any calendar app.
 
 ## Optional
 
-- [Editor's Picks](%s/picks): Curated highlights of upcoming events.
-- [Agent Capability Catalog](%s/.well-known/ai-catalog.json): Machine-readable ARD manifest of the above APIs and feeds.
-`, instanceName, description, baseURL, baseURL, instanceName, baseURL, baseURL, baseURL, baseURL, baseURL, baseURL, baseURL, baseURL)
+%s- [Agent Capability Catalog](%s/.well-known/ai-catalog.json): Machine-readable ARD manifest of the above APIs and feeds.
+`, instanceName, description, baseURL, aboutLink, baseURL, baseURL, baseURL, baseURL, baseURL, baseURL, picksLink, baseURL)
 }

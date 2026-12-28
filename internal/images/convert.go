@@ -3,6 +3,7 @@ package images
 import (
 	"bufio"
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -17,8 +18,53 @@ import (
 	_ "golang.org/x/image/webp" // WebP decoder
 )
 
+// maxWebPSide is the largest width or height the WebP format can hold
+const maxWebPSide = 16383
+
+// IsWebP reports whether data starts like a WebP file
+func IsWebP(data []byte) bool {
+	return len(data) >= 12 && string(data[:4]) == "RIFF" && string(data[8:12]) == "WEBP"
+}
+
+// StripWebPMetadata returns a WebP file without its EXIF and XMP chunks, or data
+// itself if it has none.
+func StripWebPMetadata(data []byte) []byte {
+	if !IsWebP(data) {
+		return data
+	}
+	var out []byte // nil until there is something to remove
+	for pos := 12; pos < len(data); {
+		end := len(data)
+		var id string
+		if len(data)-pos >= 8 {
+			id = string(data[pos : pos+4])
+			size := uint64(binary.LittleEndian.Uint32(data[pos+4:]))
+			end = int(min(uint64(len(data)), uint64(pos)+8+size+size&1))
+		}
+		switch {
+		case id == "EXIF" || id == "XMP ":
+			if out == nil {
+				out = append(make([]byte, 0, len(data)), data[:pos]...)
+			}
+		case out != nil:
+			out = append(out, data[pos:end]...)
+		}
+		pos = end
+	}
+	if out == nil {
+		return data
+	}
+	binary.LittleEndian.PutUint32(out[4:], uint32(len(out)-8))
+	// the extended header flags which chunks follow
+	if len(out) > 20 && string(out[12:16]) == "VP8X" {
+		out[20] &^= 0x08 | 0x04 // EXIF, XMP
+	}
+	return out
+}
+
 // ConvertToWebP converts an image to WebP format, optionally resizing it.
 // If maxDimension > 0, the image is resized to fit within that square before encoding.
+// It is always scaled to fit what WebP can hold.
 // Returns the converted bytes, new filename, and any error.
 func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension int) ([]byte, string, error) {
 	// Read file into buffer so we can reuse it
@@ -61,12 +107,11 @@ func ConvertToWebP(file io.Reader, filename string, quality int, maxDimension in
 		return nil, "", fmt.Errorf("failed to decode image: %w", err)
 	}
 
-	// Resize if maxDimension set and image exceeds it
-	if maxDimension > 0 {
-		bounds := img.Bounds()
-		if bounds.Dx() > maxDimension || bounds.Dy() > maxDimension {
-			img = imaging.Fit(img, maxDimension, maxDimension, imaging.Lanczos)
-		}
+	if maxDimension <= 0 || maxDimension > maxWebPSide {
+		maxDimension = maxWebPSide
+	}
+	if bounds := img.Bounds(); bounds.Dx() > maxDimension || bounds.Dy() > maxDimension {
+		img = imaging.Fit(img, maxDimension, maxDimension, imaging.Lanczos)
 	}
 
 	// Check for transparency
@@ -116,8 +161,7 @@ func detectImageFormat(file io.Reader) (string, error) {
 		return "gif", nil
 	}
 
-	// Check WebP (RIFF....WEBP)
-	if len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
+	if IsWebP(header) {
 		return "webp", nil
 	}
 

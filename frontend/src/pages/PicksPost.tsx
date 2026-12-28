@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { NewsletterBand } from '../components/NewsletterSignup'
-import DOMPurify from 'dompurify'
-import { marked } from 'marked'
+import { renderMarkdown } from '../lib/markdown'
+import { withNextDates } from '../lib/picks'
 import { blurbToPlainText } from '../lib/plainText'
-import { pb, PicksRecord, getImageUrl } from '../lib/pocketbase'
+import { pb, PicksRecord, findOccurrence, getImageUrl } from '../lib/pocketbase'
 import { usePageTitle } from '../lib/title'
 import { EventCard } from '../components/EventCard'
 import './PicksPost.css'
@@ -33,12 +33,16 @@ export function PicksPost({ slug }: Props) {
       setLoading(false)
       return
     }
+    setLoading(true)
     async function load() {
       try {
         const record = await pb.collection('picks').getFirstListItem<PicksRecord>(
           pb.filter('slug = {:slug} && hidden = false', { slug }),
           { expand: 'events,events.place,events.tags' }
         )
+        if (record.expand?.events) {
+          record.expand.events = await withNextDates(record.expand.events, findOccurrence)
+        }
         setPost(record)
 
         const plainBlurb = blurbToPlainText(record.blurb)
@@ -92,7 +96,7 @@ export function PicksPost({ slug }: Props) {
           <div
             class="picks-post-blurb"
             dangerouslySetInnerHTML={{
-              __html: DOMPurify.sanitize(marked.parse(post.blurb) as string)
+              __html: renderMarkdown(post.blurb)
             }}
           />
         )}
