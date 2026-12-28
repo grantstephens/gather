@@ -966,8 +966,9 @@ For issues, questions, or feature requests:
 - Security fix: ActivityPub inboxes are rate limited, refuse requests signed for another server, and only deliver to a follower's own server
 - Fix: fediverse posts are dated when posted; deliveries keep their order, are retried for about three days and stop to inboxes that are gone
 - Fix: events that change venue move between venue and town followers; rejected submissions are not served over ActivityPub
-- Fix: `PB_ENCRYPTION_KEY` of a length other than 32 characters no longer stops settings being read or saved; it is ignored with a warning
+- Fix: `PB_ENCRYPTION_KEY` now encrypts the stored settings; a length other than 16, 24 or 32 characters is ignored with a warning
 - Change: `GET /ap/actor/followers` returns a count only
+- Change: removed the admin "API Keys" tab, which did not work for app admins; manage integration accounts in the PocketBase dashboard (`/_/`)
 
 ### Version 1.0 (2025-03-17)
 - Initial API specification
