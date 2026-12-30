@@ -36,6 +36,10 @@ Built with Go ([PocketBase](https://pocketbase.io)) and [Preact](https://preactj
 - Dark / light theme with system preference detection
 - Single binary deployment with embedded frontend
 
+## Hosted
+
+Don't want to run a server? There's a free hosted version at [whatsonlocal.org](https://whatsonlocal.org). Custom domains are available: contact [hello@hub13.xyz](mailto:hello@hub13.xyz).
+
 ## Self-Hosting
 
 ### Docker Compose (recommended)
