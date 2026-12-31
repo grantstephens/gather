@@ -46,4 +46,16 @@ func TestModeratorAlertShowsTheLocalStartTime(t *testing.T) {
 	if text := app.TestMailer.LastMessage().Text; !strings.Contains(text, want) {
 		t.Errorf("mail does not give the start as %q:\n%s", want, text)
 	}
+
+	// A flood of submissions stops at the daily limit, and the last alert says so.
+	const limit = 20
+	for range limit + 5 {
+		saveEventAt(t, app, "pending", time.Date(2027, 6, 15, 18, 0, 0, 0, time.UTC))
+	}
+	if n := app.TestMailer.TotalSend(); n != limit {
+		t.Errorf("sent %d alerts, want %d", n, limit)
+	}
+	if m := app.TestMailer.LastMessage(); !strings.Contains(m.Text, "daily limit") || !strings.Contains(m.HTML, "daily limit") {
+		t.Errorf("the last alert does not mention the limit:\n%s", m.Text)
+	}
 }
