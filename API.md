@@ -577,6 +577,8 @@ Gather enforces rate limiting by default on sensitive endpoints:
 - **Creating records** (including event submission) — 20 per minute per IP for visitors, 60 for signed-in users; superusers are not limited
 - **ActivityPub inboxes** (`POST /ap/...`) — 60 per minute per IP
 
+All addresses in one IPv6 /48 network count as one IP.
+
 For additional protection at the network level, you can also configure rate limiting in your reverse proxy (nginx, Caddy).
 
 ---
@@ -966,6 +968,7 @@ For issues, questions, or feature requests:
 - Security fix: signing in no longer lifts the rate limit on authentication attempts, and signed-in users are limited to 60 new records a minute
 - Security fix: requests for email change, verification and password reset emails are rate limited
 - Security fix: ActivityPub inboxes are rate limited, refuse requests signed for another server, and only deliver to a follower's own server
+- Security fix: rate limits count an IPv6 network (/48) as one client
 - Fix: fediverse posts are dated when posted; deliveries keep their order, are retried for about three days and stop to inboxes that are gone
 - Fix: events that change venue move between venue and town followers; rejected submissions are not served over ActivityPub
 - Fix: `PB_ENCRYPTION_KEY` now encrypts the stored settings; a length other than 16, 24 or 32 characters is ignored with a warning

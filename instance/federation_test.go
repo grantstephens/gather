@@ -1,7 +1,10 @@
 package instance_test
 
 import (
+	"fmt"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -54,6 +57,45 @@ func TestRateLimits(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRateLimitsCountAnIPv6NetworkAsOneClient(t *testing.T) {
+	for _, header := range []string{"", "X-Client-IP"} {
+		site, err := instance.Open(t.TempDir(), instance.Config{Location: time.UTC, Frontend: fstest.MapFS{}, TrustedProxyHeader: header})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = site.Close() })
+		guess := func(ip string) int {
+			r := httptest.NewRequest(http.MethodPost, "/api/collections/users/auth-with-password",
+				strings.NewReader(`{"identity":"a@example.test","password":"wrong-password"}`))
+			r.Header.Set("Content-Type", "application/json")
+			if header != "" {
+				r.Header.Set(header, ip)
+			} else {
+				r.RemoteAddr = net.JoinHostPort(ip, "1234")
+			}
+			w := httptest.NewRecorder()
+			site.Handler.ServeHTTP(w, r)
+			return w.Code
+		}
+		for i := range 11 {
+			code := guess(fmt.Sprintf("2001:db8:1:%x::%x", i, i+1))
+			if limited := code == http.StatusTooManyRequests; limited != (i == 10) {
+				t.Fatalf("header %q, IPv6 guess %d: status %d", header, i+1, code)
+			}
+		}
+		for i := range 11 {
+			for _, format := range []string{"192.0.2.%d", "::ffff:198.51.100.%d"} {
+				if code := guess(fmt.Sprintf(format, i+1)); code == http.StatusTooManyRequests {
+					t.Fatalf("header %q: separate IPv4 clients share a limit", header)
+				}
+			}
+		}
+		if code := guess("2001:db8:2::1"); code == http.StatusTooManyRequests {
+			t.Errorf("header %q: another IPv6 network is limited too", header)
+		}
 	}
 }
 
