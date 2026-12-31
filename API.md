@@ -973,6 +973,7 @@ For issues, questions, or feature requests:
 - Fix: events that change venue move between venue and town followers; rejected submissions are not served over ActivityPub
 - Fix: `PB_ENCRYPTION_KEY` now encrypts the stored settings; a length other than 16, 24 or 32 characters is ignored with a warning
 - Change: `GET /ap/actor/followers` returns a count only
+- Change: moderators are emailed about at most 20 submissions a day; the rest wait in the review queue without an email
 - Change: removed the admin "API Keys" tab, which did not work for app admins; manage integration accounts in the PocketBase dashboard (`/_/`)
 
 ### Version 1.0 (2025-03-17)

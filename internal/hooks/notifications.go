@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/mail"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/mailer"
@@ -201,7 +203,32 @@ This is an automated notification from %s.`,
 	return sendMail(app, email, subject, emailHTML(bodyHTML), textBody, event.Id)
 }
 
-func sendModeratorAlert(app core.App, event core.Record, baseURL string) {
+// dailyAlerts keeps a flood of submissions from filling moderators' inboxes and
+// using up the site's email allowance. The queue still shows every submission.
+const dailyAlerts = 20
+
+type alertLimit struct {
+	mu   sync.Mutex
+	day  string
+	sent int
+}
+
+// next counts one more alert today. ok is false once the limit is reached, and
+// last marks the final alert before that.
+func (l *alertLimit) next(now time.Time) (ok, last bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if day := now.UTC().Format(time.DateOnly); day != l.day {
+		l.day, l.sent = day, 0
+	}
+	if l.sent >= dailyAlerts {
+		return false, false
+	}
+	l.sent++
+	return true, l.sent == dailyAlerts
+}
+
+func sendModeratorAlert(app core.App, event core.Record, baseURL string, alerts *alertLimit) {
 	if event.GetString("status") != "pending" {
 		return
 	}
@@ -215,6 +242,17 @@ func sendModeratorAlert(app core.App, event core.Record, baseURL string) {
 	if len(moderators) == 0 {
 		log.Printf("[WARN] No moderators found to notify for event %s", event.Id)
 		return
+	}
+
+	ok, last := alerts.next(time.Now())
+	if !ok {
+		return
+	}
+	var note, noteHTML string
+	if last {
+		note = fmt.Sprintf("\nThis is alert %d today, the daily limit. Check the review page for later submissions.\n", dailyAlerts)
+		noteHTML = fmt.Sprintf(`
+<p style="margin:24px 0 0;font-size:0.875rem;color:#475569;line-height:1.6;">%s</p>`, strings.TrimSpace(note))
 	}
 
 	title := event.GetString("title")
@@ -238,12 +276,12 @@ func sendModeratorAlert(app core.App, event core.Record, baseURL string) {
   <tr><td style="font-size:0.875rem;color:#475569;padding-bottom:4px;">Location</td></tr>
   <tr><td style="font-size:0.875rem;color:#0f172a;">%s</td></tr>
 </table>
-<a href="%s" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:600;font-size:0.875rem;padding:10px 20px;border-radius:6px;">Review this event</a>`,
+<a href="%s" style="display:inline-block;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:600;font-size:0.875rem;padding:10px 20px;border-radius:6px;">Review this event</a>%s`,
 		html.EscapeString(title),
 		html.EscapeString(submitterInfo),
 		html.EscapeString(startTime),
 		html.EscapeString(location),
-		reviewLink)
+		reviewLink, noteHTML)
 
 	textBody := fmt.Sprintf(`A new event has been submitted and needs review.
 
@@ -254,10 +292,10 @@ Location: %s
 
 Review this event:
 %s
-
+%s
 ---
 This is an automated notification from %s.`,
-		title, submitterInfo, startTime, location, reviewLink, appName)
+		title, submitterInfo, startTime, location, reviewLink, note, appName)
 
 	mailClient := app.NewMailClient()
 	for _, moderator := range moderators {

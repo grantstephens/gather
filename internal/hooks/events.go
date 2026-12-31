@@ -88,8 +88,9 @@ func deleteFromFollowers(app core.App, baseURL string, ev *core.Record, clearMar
 }
 
 func RegisterEventHooks(app core.App, baseURL string) {
+	alerts := &alertLimit{}
 	app.OnRecordAfterCreateSuccess("events").BindFunc(func(e *core.RecordEvent) error {
-		sendModeratorAlert(app, *e.Record, baseURL)
+		sendModeratorAlert(app, *e.Record, baseURL, alerts)
 		// Published or cancelled without moderation: there is no outcome to send.
 		if status := e.Record.GetString("status"); status == "published" || status == "cancelled" {
 			forgetSubmitterEmail(e.App, e.Record)
