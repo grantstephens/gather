@@ -41,6 +41,9 @@ func TestRateLimits(t *testing.T) {
 	}{
 		"signed-in password guesses": {"/api/collections/users/auth-with-password", token(t, member), 10},
 		"inbox posts":                {"/ap/inbox", "", 60},
+		"email changes":              {"/api/collections/users/request-email-change", token(t, member), 5},
+		"verification emails":        {"/api/collections/users/request-verification", "", 5},
+		"password resets":            {"/api/collections/users/request-password-reset", "", 10},
 	} {
 		t.Run(name, func(t *testing.T) {
 			for i := range c.allowed + 1 {

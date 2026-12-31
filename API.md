@@ -573,6 +573,7 @@ RSS feeds hold at most 50 events and iCalendar feeds at most 1000: current and u
 Gather enforces rate limiting by default on sensitive endpoints:
 
 - **Authentication** (`/api/collections/users/auth-with-password` and the other auth endpoints) — 10 per minute per IP, signed in or not, to prevent brute-force attacks
+- **Account emails** (`request-email-change`, `request-verification`, `request-password-reset`) — 5, 5 and 10 per hour per IP, signed in or not
 - **Creating records** (including event submission) — 20 per minute per IP for visitors, 60 for signed-in users; superusers are not limited
 - **ActivityPub inboxes** (`POST /ap/...`) — 60 per minute per IP
 
@@ -963,6 +964,7 @@ For issues, questions, or feature requests:
 - Mobilizon federation: `Event` objects at `/ap/events/{id}`, relay actor `relay@host`, lazily-created venue and town `Group` actors, `TZ` used for event times
 - Fix: inbox signature verification now accepts PKCS#1 public keys and checks the `host` header against the request `Host`
 - Security fix: signing in no longer lifts the rate limit on authentication attempts, and signed-in users are limited to 60 new records a minute
+- Security fix: requests for email change, verification and password reset emails are rate limited
 - Security fix: ActivityPub inboxes are rate limited, refuse requests signed for another server, and only deliver to a follower's own server
 - Fix: fediverse posts are dated when posted; deliveries keep their order, are retried for about three days and stop to inboxes that are gone
 - Fix: events that change venue move between venue and town followers; rejected submissions are not served over ActivityPub

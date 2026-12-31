@@ -98,6 +98,10 @@ func Register(app core.App, cfg Config) {
 		appSettings.RateLimits.Rules = []core.RateLimitRule{
 			// Everyone: a free account must not lift the limit on guessing passwords
 			{Label: "*:auth", MaxRequests: 10, Duration: 60},
+			// Each of these emails an address the sender chose, and accounts are free
+			{Label: "*:requestEmailChange", MaxRequests: 5, Duration: 3600},
+			{Label: "*:requestVerification", MaxRequests: 5, Duration: 3600},
+			{Label: "*:requestPasswordReset", MaxRequests: 10, Duration: 3600},
 			// ActivityPub inboxes: every POST makes us fetch a URL the sender chose
 			{Label: "POST /ap/", MaxRequests: 60, Duration: 60},
 			// Guests: tight limits to prevent brute force / spam
