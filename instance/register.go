@@ -11,6 +11,7 @@ import (
 	"log"
 	"net/http"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	dbx "github.com/pocketbase/dbx"
 
+	"github.com/pocketbase/pocketbase/apis"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/hook"
 
@@ -61,6 +63,22 @@ type Config struct {
 
 func init() {
 	seo.NewsletterOffered = newsletter.Available
+}
+
+// groupIPv6 makes the rate limiter count an IPv6 network as one client. A
+// connection usually gets a whole /64, and often a /56 or /48, so counting single
+// addresses would not limit anyone. The activity log shows the network too.
+func groupIPv6(e *core.RequestEvent, proxyHeader string) {
+	ip, err := netip.ParseAddr(e.RealIP())
+	if err != nil || ip.Unmap().Is4() {
+		return
+	}
+	network := netip.PrefixFrom(ip.WithZone(""), 48).Masked().Addr().String()
+	if proxyHeader != "" {
+		e.Request.Header.Set(proxyHeader, network)
+	} else {
+		e.Request.RemoteAddr = netip.AddrPortFrom(netip.MustParseAddr(network), 0).String()
+	}
 }
 
 // Register adds Gather's hooks, routes and cron jobs to app. Call it before the
@@ -137,6 +155,13 @@ func Register(app core.App, cfg Config) {
 		if err := se.App.Save(appSettings); err != nil {
 			log.Println("Warning: failed to configure trusted proxy header:", err)
 		}
+		se.Router.Bind(&hook.Handler[*core.RequestEvent]{
+			Priority: apis.DefaultRateLimitMiddlewarePriority - 1,
+			Func: func(e *core.RequestEvent) error {
+				groupIPv6(e, cfg.TrustedProxyHeader)
+				return e.Next()
+			},
+		})
 
 		// Build initial CSP from custom_head setting
 		var cachedCSP atomic.Value
