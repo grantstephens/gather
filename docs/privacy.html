@@ -7,11 +7,10 @@
   <meta name="description" content="What the Gather website collects, why, who receives it, how long it is kept and your rights." />
   <link rel="canonical" href="https://gather.hub13.xyz/privacy" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <script defer src="https://analytics.flashflood.xyz/script.js" data-website-id="06f5a854-b2e9-4b80-adc0-592ccc31c72d"></script>
   <style>
+    @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: swap; src: url(fonts/inter-latin-wght-normal.woff2) format('woff2'); }
     :root { --accent: #0d9488; --bg: #ffffff; --text: #0f172a; --muted: #5c6b7f; --border: #e2e8f0; }
     @media (prefers-color-scheme: dark) {
       :root { --accent: #2dd4bf; --bg: #0f172a; --text: #f1f5f9; --muted: #94a3b8; --border: #334155; }
@@ -36,7 +35,7 @@
 <header><a href="/" class="wordmark">gather<span>.</span></a></header>
 <main>
   <h1>Privacy notice</h1>
-  <p class="updated">Last updated 28 December 2026.</p>
+  <p class="updated">Last updated 1 January 2027.</p>
 
   <h2>Who is responsible</h2>
   <p>The controller is Grant Stephens, a sole trader trading as hub13. Email <a href="mailto:hello@hub13.xyz">hello@hub13.xyz</a>. The general hub13 notice is at <a href="https://hub13.xyz/privacy/">hub13.xyz/privacy</a>.</p>
@@ -49,9 +48,6 @@
   <p>I count visits with Umami, which I run on my own server. It records the page address and title, the referring page, the time, your screen size and language, your browser, operating system and device type, and your approximate location (country, region and town or city, worked out from your IP address). It does not store your IP address in the statistics.</p>
   <p>The lawful basis is my legitimate interest in seeing whether the site is used. To object, block the script from analytics.flashflood.xyz.</p>
 
-  <h2>Fonts</h2>
-  <p>Pages load the Inter font from Google Fonts, so your browser connects to Google, which receives your IP address and browser details. The lawful basis is my legitimate interest in presenting the site consistently. You can block fonts.googleapis.com and fonts.gstatic.com; the site still works.</p>
-
   <h2>Hosting and server logs</h2>
   <p>The site is hosted on Cloudflare Pages. To deliver it and protect it from abuse, Cloudflare processes your IP address, browser details and the address requested. Analytics requests pass through Cloudflare to my server, which logs the IP address, time, request and browser details. Security software on that server (CrowdSec) blocks abusive traffic and shares the addresses behind suspected attacks with CrowdSec. The lawful basis is my legitimate interest in running a secure service.</p>
 
@@ -62,7 +58,7 @@
   <p>I do not sell personal data. These providers handle it:</p>
   <ul>
     <li>Cloudflare: hosting, traffic delivery, security and forwarding email sent to hello@hub13.xyz.</li>
-    <li>Google: Google Fonts, and the mailbox that email is forwarded to.</li>
+    <li>Google: the mailbox that email is forwarded to.</li>
     <li>Hetzner: storage of encrypted backups of my server, including the statistics.</li>
     <li>CrowdSec: reports of attacking IP addresses.</li>
   </ul>
